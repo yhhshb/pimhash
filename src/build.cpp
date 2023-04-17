@@ -1,0 +1,66 @@
+#include <string>
+#include <iostream>
+#include "../include/build.hpp"
+
+namespace pimhash {
+
+int build_main(const argparse::ArgumentParser& parser)
+{
+    std::size_t number_of_key = parser.get<std::size_t>("-n");
+    std::string tmp_dir = parser.get<std::string>("--tmp-dir");
+    uint64_t seed = parser.get<uint64_t>("--seed");
+    std::size_t max_memory = parser.get<std::size_t>("--max-ram");
+    bool check = parser.get<bool>("--check");
+    bool verbose = parser.get<bool>("--verbose");
+
+    
+    pimhash::mphf hf();
+
+    return 0;
+}
+
+argparse::ArgumentParser get_parser_build()
+{
+    argparse::ArgumentParser parser("build");
+    parser.add_description("Build a MPHF");
+    // parser.add_argument("input_filename")
+    //     .help("fastx file in input (gzipped or not)");
+    // parser.add_argument("output_filename")
+    //     .help("output MPHF")
+    //     .default_value("");
+    parser.add_argument("-n")
+        .help("Number of input keys")
+        .scan<'u', std::size_t>()
+        .required();
+    // parser.add_argument("-k")
+    //     .help("k-mer length")
+    //     .scan<'u', uint16_t>()
+    //     .required();
+    //     // .default_value(uint16_t(0)); // NOTE: casting to the correct type here is **VERY** important
+    // parser.add_argument("-c", "--canonical")
+    //     .help("Canonical k-mers")
+    //     .implicit_value(true)
+    //     .default_value(false);
+    parser.add_argument("-d", "--tmp-dir")
+        .help("temporary directory")
+        .default_value(std::string("."));
+    parser.add_argument("-s", "--seed")
+        .help("random seed")
+        .scan<'i', uint64_t>()
+        .default_value(uint64_t(42));
+    parser.add_argument("-m", "--max-ram")
+        .help("RAM limit (MB)")
+        .scan<'d', std::size_t>()
+        .default_value(uint64_t(1000));
+    parser.add_argument("-C", "--check")
+        .help("Check MPHF correctness")
+        .implicit_value(true)
+        .default_value(false);
+    parser.add_argument("-v", "--verbose")
+        .help("increase output verbosity")
+        .default_value(false)
+        .implicit_value(true);
+}
+
+
+} // namespace pimhash
