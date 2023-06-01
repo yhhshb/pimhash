@@ -1,21 +1,35 @@
 #include <string>
 #include <iostream>
 #include "../include/build.hpp"
+#include "../include/pimhash.hpp"
+#include "../include/utils.hpp"
 
 namespace pimhash {
 
 int build_main(const argparse::ArgumentParser& parser)
 {
-    std::size_t number_of_key = parser.get<std::size_t>("-n");
+    std::size_t number_of_keys = parser.get<std::size_t>("-n");
     std::string tmp_dir = parser.get<std::string>("--tmp-dir");
     uint64_t seed = parser.get<uint64_t>("--seed");
     std::size_t max_memory = parser.get<std::size_t>("--max-ram");
     bool check = parser.get<bool>("--check");
     bool verbose = parser.get<bool>("--verbose");
 
-    
-    pimhash::mphf hf();
+    pimhash::mphf hf(counting_iterator<std::size_t>(0), counting_iterator(number_of_keys), seed, max_memory, tmp_dir);
 
+    // Save mphf
+    // Load mphf
+
+    if (check) {
+        bit::vector<uint64_t> population(number_of_keys);
+        for(std::size_t i = 0; i < number_of_keys; ++i) {
+            auto idx = hf(i);
+            if (population.at(idx)) throw std::runtime_error("[Error] collision");
+            population[idx] = true;
+        }
+        if (population.bit_size() != population.bit_capacity()) throw std::runtime_error("[Error] the MPHF is not minimal");
+        std::cerr << "[Check] everything is fine\n";
+    }
     return 0;
 }
 

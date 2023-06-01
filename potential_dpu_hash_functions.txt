@@ -1,0 +1,4 @@
+pengyhash --> ok
+spooky32
+komihash --> contains a multiplication in kh128
+wyhash --> multiplication
