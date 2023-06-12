@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <iterator>
 #include "../bundled/biolib/include/hash.hpp"
 #include "../bundled/biolib/include/memory_mapped_file.hpp"
 #include "../bundled/biolib/include/io.hpp"
@@ -17,7 +18,7 @@ class mphf
         using bucket_t = std::vector<hash_t>;
 
         template <class Iterator>
-        mphf(Iterator start, Iterator stop, uint64_t seed, std::size_t available_memory, std::string const& temporary_directory, std::size_t bucket_size = 5000);
+        mphf(Iterator start, Iterator stop, std::size_t key_count, uint64_t seed, std::size_t available_memory, std::string const& temporary_directory, std::size_t bucket_size = 5000);
         mphf(mphf &) = default;
         mphf(mphf &&) = default;
 
@@ -40,7 +41,7 @@ class mphf
         std::size_t _bucket_count;
 
         template <class Iterator> 
-        void bucket_keys(Iterator const& start, Iterator const& stop, std::vector<bucket_t>& buckets, std::size_t available_memory, std::string const& tmp_dir) const;
+        void bucket_keys(Iterator start, Iterator const& stop, std::vector<bucket_t>& buckets, std::size_t available_memory, std::string const& tmp_dir) const;
         void cuckoo_hashing(std::vector<bucket_t>& buckets);
         void collect_bucket_metadata();
         void build_bucket_type_index();
@@ -52,10 +53,10 @@ class mphf
 };
 
 template <class Iterator>
-mphf::mphf(Iterator start, Iterator stop, uint64_t seed, std::size_t available_memory, std::string const& temporary_directory, std::size_t bucket_size)
+mphf::mphf(Iterator start, Iterator stop, std::size_t key_count, uint64_t seed, std::size_t available_memory, std::string const& temporary_directory, std::size_t bucket_size)
     : _seed(seed), _bucket_size(bucket_size), _key_count(0)
 {
-    _key_count = std::distance(start, stop);
+    _key_count = key_count;//std::distance(start, stop);
     _bucket_count = _key_count / _bucket_size + 1;
     std::vector<bucket_t> buckets;
     bucket_keys(start, stop, buckets, available_memory, temporary_directory);
@@ -68,7 +69,7 @@ template <typename KeyType>
 std::size_t
 mphf::operator()(KeyType const& key) const noexcept
 {
-    uint64_t hval = hash::hash64::hash(key);
+    uint64_t hval = hash::hash64::hash(key, _seed);
     auto bucket_index = hval % _bucket_count;
     auto bucket_seed = get_bucket_seed(bucket_index);
     auto key_class = get_key_class(hval);
@@ -88,10 +89,10 @@ mphf::visit(Visitor& visitor)
 
 template <class Iterator> 
 void 
-mphf::bucket_keys(Iterator const& start, Iterator const& stop, std::vector<bucket_t>& buckets, std::size_t available_memory, std::string const& tmp_dir) const
+mphf::bucket_keys(Iterator start, Iterator const& stop, std::vector<bucket_t>& buckets, std::size_t available_memory, std::string const& tmp_dir) const
 {
     for(; start != stop; ++start) {
-        auto hval = hash::hash64::hash(*start); // hash key
+        auto hval = hash::hash64::hash(*start, _seed); // hash key
         auto bucket_index = hval % _bucket_count;
         buckets[hval % _bucket_count].push_back(hval); // bucket hash value
     }

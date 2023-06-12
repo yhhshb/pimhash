@@ -38,11 +38,16 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(argparse)
 
+include_directories(${PROJECT_SOURCE_DIR})
+include_directories(${PROJECT_SOURCE_DIR}/bundled/biolib)
+
 set(PIMHASH_SOURCES
   src/build.cpp
+  src/pimhash.cpp
 )
 
+add_subdirectory(bundled/biolib)
 add_executable(pimhash src/main.cpp ${PIMHASH_SOURCES})
-target_link_libraries(pimhash argparse)
+target_link_libraries(pimhash argparse biolib)
 
 # Tests------------------------------------------------------------------------
