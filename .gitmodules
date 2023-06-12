@@ -1,3 +1,6 @@
 [submodule "bundled/biolib"]
 	path = bundled/biolib
 	url = https://github.com/yhhshb/biolib.git
+[submodule "bundled/thread-pool"]
+	path = bundled/thread-pool
+	url = https://github.com/bshoshany/thread-pool.git

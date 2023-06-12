@@ -18,12 +18,12 @@ int build_main(const argparse::ArgumentParser& parser)
     bool check = parser.get<bool>("--check");
     bool verbose = parser.get<bool>("--verbose");
 
-    pimhash::mphf hf(counting_iterator<std::size_t>(0), counting_iterator(number_of_keys), number_of_keys, seed, max_memory, tmp_dir);
+    pimhash::mphf hf(counting_iterator<std::size_t>(0), counting_iterator(number_of_keys), number_of_keys, seed, false, max_memory, tmp_dir);
 
     if (output_filename != "") {
         io::store(hf, output_filename);
         if (verbose) std::cerr << "MPHF stored\n";
-        // hf(io::load(output_filename));
+        hf = std::move(load(output_filename));
         if (verbose) std::cerr << "MPHF reloaded\n";
     }
 
