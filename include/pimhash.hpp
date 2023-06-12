@@ -16,7 +16,7 @@ class mphf
         using hash_t = hash::hash64::hash_type;
         using bucket_t = std::vector<hash_t>;
 
-        template <class Iterator> 
+        template <class Iterator>
         mphf(Iterator start, Iterator stop, uint64_t seed, std::size_t available_memory, std::string const& temporary_directory, std::size_t bucket_size = 5000);
         mphf(mphf &) = default;
         mphf(mphf &&) = default;
@@ -30,19 +30,25 @@ class mphf
 
         template <class Visitor> 
         void visit(Visitor& visitor);
+
+        friend mphf load(std::string const& path);
     
     private:
-        uint64_t _seed;
+        uint32_t _seed;
         std::size_t _bucket_size;
         std::size_t _key_count;
         std::size_t _bucket_count;
 
         template <class Iterator> 
-        void bucket_keys(Iterator const& start, Iterator const& stop, std::vector<bucket_t>& buckets, std::size_t available_memory, std::string const& tmp_dir);
+        void bucket_keys(Iterator const& start, Iterator const& stop, std::vector<bucket_t>& buckets, std::size_t available_memory, std::string const& tmp_dir) const;
+        void cuckoo_hashing(std::vector<bucket_t>& buckets);
+        void collect_bucket_metadata();
+        void build_bucket_type_index();
 
-        void pim_processing(std::vector<bucket_t>& buckets);
-
-        friend mphf load(std::string const& path);
+        uint32_t get_bucket_seed(std::size_t bucket_index) const;
+        uint8_t get_key_class(uint64_t key) const;
+        uint64_t get_local_offset(uint8_t key_class, uint32_t bucket_seed) const;
+        uint64_t get_global_offset(uint64_t bucket_index) const;
 };
 
 template <class Iterator>
@@ -53,34 +59,19 @@ mphf::mphf(Iterator start, Iterator stop, uint64_t seed, std::size_t available_m
     _bucket_count = _key_count / _bucket_size + 1;
     std::vector<bucket_t> buckets;
     bucket_keys(start, stop, buckets, available_memory, temporary_directory);
-    pim_processing(buckets);
-}
-
-template <class Iterator> 
-void 
-mphf::bucket_keys(Iterator const& start, Iterator const& stop, std::vector<bucket_t>& buckets, std::size_t available_memory, std::string const& tmp_dir)
-{
-    for(; start != stop; ++start) {
-        auto hval = hash::hash64::hash(*start); // hash key
-        auto bucket_index = hval % _bucket_count;
-        buckets[hval % _bucket_count].push_back(hval); // bucket hash value
-    }
-}
-
-void 
-mphf::pim_processing(std::vector<bucket_t>& buckets)
-{
-    // TODO
+    cuckoo_hashing(buckets); // normal or PIM implementation
+    collect_bucket_metadata(); // normal or PIM implementation
+    build_bucket_type_index();
 }
 
 template <typename KeyType> 
 std::size_t
 mphf::operator()(KeyType const& key) const noexcept
 {
-    auto hval = hash::hash64::hash(key);
+    uint64_t hval = hash::hash64::hash(key);
     auto bucket_index = hval % _bucket_count;
     auto bucket_seed = get_bucket_seed(bucket_index);
-    auto key_class = get_key_class(key);
+    auto key_class = get_key_class(hval);
     auto local_offset = get_local_offset(key_class, bucket_seed);
     auto global_offset = get_global_offset(bucket_index);
     return local_offset + global_offset;
@@ -93,6 +84,17 @@ mphf::visit(Visitor& visitor)
     visitor.apply(_bucket_size);
     visitor.apply(_key_count);
     visitor.apply(_bucket_count);
+}
+
+template <class Iterator> 
+void 
+mphf::bucket_keys(Iterator const& start, Iterator const& stop, std::vector<bucket_t>& buckets, std::size_t available_memory, std::string const& tmp_dir) const
+{
+    for(; start != stop; ++start) {
+        auto hval = hash::hash64::hash(*start); // hash key
+        auto bucket_index = hval % _bucket_count;
+        buckets[hval % _bucket_count].push_back(hval); // bucket hash value
+    }
 }
 
 } // namespace pimhash

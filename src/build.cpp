@@ -1,13 +1,16 @@
 #include <string>
 #include <iostream>
-#include "../include/build.hpp"
+#include "../bundled/biolib/include/bit_vector.hpp"
+#include "../bundled/biolib/include/io.hpp"
 #include "../include/pimhash.hpp"
 #include "../include/utils.hpp"
+#include "../include/build.hpp"
 
 namespace pimhash {
 
 int build_main(const argparse::ArgumentParser& parser)
 {
+    std::string output_filename = parser.get<std::string>("-o");
     std::size_t number_of_keys = parser.get<std::size_t>("-n");
     std::string tmp_dir = parser.get<std::string>("--tmp-dir");
     uint64_t seed = parser.get<uint64_t>("--seed");
@@ -17,17 +20,23 @@ int build_main(const argparse::ArgumentParser& parser)
 
     pimhash::mphf hf(counting_iterator<std::size_t>(0), counting_iterator(number_of_keys), seed, max_memory, tmp_dir);
 
-    // Save mphf
-    // Load mphf
+    if (output_filename != "") {
+        io::store(hf, output_filename);
+        if (verbose) std::cerr << "MPHF stored\n";
+        hf(load(output_filename));
+        if (verbose) std::cerr << "MPHF reloaded\n";
+    }
 
     if (check) {
+        std::size_t set_bit_count = 0;
         bit::vector<uint64_t> population(number_of_keys);
         for(std::size_t i = 0; i < number_of_keys; ++i) {
             auto idx = hf(i);
             if (population.at(idx)) throw std::runtime_error("[Error] collision");
-            population[idx] = true;
+            population.set(idx);
+            ++set_bit_count;
         }
-        if (population.bit_size() != population.bit_capacity()) throw std::runtime_error("[Error] the MPHF is not minimal");
+        if (set_bit_count != population.size()) throw std::runtime_error("[Error] the MPHF is not minimal");
         std::cerr << "[Check] everything is fine\n";
     }
     return 0;
@@ -37,11 +46,11 @@ argparse::ArgumentParser get_parser_build()
 {
     argparse::ArgumentParser parser("build");
     parser.add_description("Build a MPHF");
-    // parser.add_argument("input_filename")
+    // parser.add_argument("-o", "--input-filename")
     //     .help("fastx file in input (gzipped or not)");
-    // parser.add_argument("output_filename")
-    //     .help("output MPHF")
-    //     .default_value("");
+    parser.add_argument("-o", "--output-filename")
+        .help("output MPHF")
+        .default_value("");
     parser.add_argument("-n")
         .help("Number of input keys")
         .scan<'u', std::size_t>()
