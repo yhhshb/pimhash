@@ -9,25 +9,39 @@ extern "C" {
 namespace pimhash {
 
 void 
-mphf::cuckoo_hashing_cpu(std::vector<hash_t>& buckets, std::vector<bucket_metadata_t>& metadata)
+mphf::check_buckets(buckets_t& buckets, buckets_md_t const& metadata) const
+{
+    std::size_t cs = 0;
+    for (std::size_t i = 0; i < metadata.size(); ++i) {
+        std::size_t idx_start = cs;
+        std::size_t idx_stop = idx_start + metadata.at(i).bucket_size;
+        std::sort(buckets.begin() + idx_start, buckets.begin() + idx_stop); // recompute everytime to avoid invalid iterators
+        auto it = std::adjacent_find(buckets.begin() + idx_start, buckets.begin() + idx_stop);
+        if (it != buckets.begin() + idx_stop) throw std::runtime_error("duplicated values in bucket " + std::to_string(i)); // or retry construction with different initial seed
+        cs = idx_stop;
+    }
+}
+
+void 
+mphf::cuckoo_hashing_cpu(buckets_t& buckets, buckets_md_t& metadata)
 {
     BS::thread_pool pool;
     std::size_t bucket_start = 0;
     for (std::size_t i = 0; i < buckets.size(); ++i) {
-        pool.push_task(build_cuckoo_table, &buckets.at(bucket_start), metadata.at(i).bucket_size);
+        pool.push_task(build_cuckoo_table, &buckets.at(bucket_start), &metadata.at(i));
         bucket_start += metadata.at(i).bucket_size;
     }
     pool.wait_for_tasks();
 }
 
 void 
-mphf::cuckoo_hashing_pim(std::vector<hash_t>& buckets, std::vector<bucket_metadata_t>& metadata)
+mphf::cuckoo_hashing_pim(buckets_t& buckets, buckets_md_t& metadata)
 {
     // TODO
 }
 
 void 
-mphf::build_bucket_type_index(std::vector<bucket_metadata_t>& metadata)
+mphf::build_bucket_type_index(buckets_md_t& metadata)
 {
     // TODO
 }

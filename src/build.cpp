@@ -10,27 +10,31 @@ namespace pimhash {
 
 int build_main(const argparse::ArgumentParser& parser)
 {
-    std::string output_filename = parser.get<std::string>("-o");
-    std::size_t number_of_keys = parser.get<std::size_t>("-n");
-    std::string tmp_dir = parser.get<std::string>("--tmp-dir");
-    uint64_t seed = parser.get<uint64_t>("--seed");
-    std::size_t max_memory = parser.get<std::size_t>("--max-ram");
-    bool check = parser.get<bool>("--check");
-    bool verbose = parser.get<bool>("--verbose");
+    mphf::options_t opts;
+    opts.number_of_keys = parser.get<std::size_t>("-n");
+    opts.temporary_directory = parser.get<std::string>("--tmp-dir");
+    opts.seed = parser.get<uint64_t>("--seed");
+    opts.max_memory = parser.get<std::size_t>("--max-ram");
+    opts.verbose = parser.get<bool>("--verbose");
 
-    pimhash::mphf hf(counting_iterator<std::size_t>(0), counting_iterator(number_of_keys), number_of_keys, seed, false, max_memory, tmp_dir);
+    bool check = parser.get<bool>("--check");
+    std::string output_filename = parser.get<std::string>("-o");
+    if (opts.verbose) std::cerr << "Arguments parsed\n";
+
+    pimhash::mphf hf(counting_iterator<std::size_t>(0), counting_iterator(opts.number_of_keys), opts);
+    if (opts.verbose) std::cerr << "MPHF created\n";
 
     if (output_filename != "") {
         io::store(hf, output_filename);
-        if (verbose) std::cerr << "MPHF stored\n";
+        if (opts.verbose) std::cerr << "MPHF stored\n";
         hf = std::move(load(output_filename));
-        if (verbose) std::cerr << "MPHF reloaded\n";
+        if (opts.verbose) std::cerr << "MPHF reloaded\n";
     }
 
     if (check) {
         std::size_t set_bit_count = 0;
-        bit::vector<uint64_t> population(number_of_keys);
-        for(std::size_t i = 0; i < number_of_keys; ++i) {
+        bit::vector<uint64_t> population(opts.number_of_keys);
+        for(std::size_t i = 0; i < opts.number_of_keys; ++i) {
             auto idx = hf(i);
             if (population.at(idx)) throw std::runtime_error("[Error] collision");
             population.set(idx);

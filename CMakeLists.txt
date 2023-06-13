@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.11)
 project(PIMHASH)
 
+include(CMakePrintHelpers)
+
 set(CMAKE_CXX_STANDARD 20)
 if (NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE "Release")
@@ -22,9 +24,9 @@ endif()
 if (UNIX)
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++17")
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O3")
-  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall -Wextra -Wno-char-subscripts")
+  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall -Wextra")
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -ggdb")
-  # set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -pthread")
+  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -pthread")
   if (PIMHASH_USE_SANITIZERS)
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fsanitize=address -fno-omit-frame-pointer")
   endif()
@@ -44,10 +46,14 @@ include_directories(${PROJECT_SOURCE_DIR}/bundled/biolib)
 set(PIMHASH_SOURCES
   src/build.cpp
   src/pimhash.cpp
+  dpu/cuckoo_builder.c
+  dpu/pengyhash32.c
 )
 
 add_subdirectory(bundled/biolib)
 add_executable(pimhash src/main.cpp ${PIMHASH_SOURCES})
 target_link_libraries(pimhash argparse biolib)
+
+cmake_print_variables(CMAKE_CXX_FLAGS)
 
 # Tests------------------------------------------------------------------------
