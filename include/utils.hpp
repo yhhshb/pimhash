@@ -7,6 +7,11 @@ template <typename T>
 class counting_iterator
 {
     public:
+        using iterator_category = std::forward_iterator_tag;
+        using difference_type   = std::ptrdiff_t;
+        using value_type        = T;
+        using pointer           = value_type*;
+        using reference         = value_type&;
         counting_iterator(T val) : mval(val) {}
         T operator*() const noexcept {return mval;}
         counting_iterator const& operator++() {++mval; return *this;}

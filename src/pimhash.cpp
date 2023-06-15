@@ -9,6 +9,14 @@ extern "C" {
 namespace pimhash {
 
 void 
+mphf::print_bucket(buckets_t const& buckets, std::size_t start_idx, std::size_t stop_idx) const
+{
+    for (auto it = buckets.cbegin() + start_idx; it != buckets.cbegin() + stop_idx; ++it) {
+        std::cerr << *it << "\n";
+    }
+}
+
+void 
 mphf::check_buckets(buckets_t& buckets, buckets_md_t const& metadata) const
 {
     std::size_t cs = 0;
@@ -17,7 +25,10 @@ mphf::check_buckets(buckets_t& buckets, buckets_md_t const& metadata) const
         std::size_t idx_stop = idx_start + metadata.at(i).bucket_size;
         std::sort(buckets.begin() + idx_start, buckets.begin() + idx_stop); // recompute everytime to avoid invalid iterators
         auto it = std::adjacent_find(buckets.begin() + idx_start, buckets.begin() + idx_stop);
-        if (it != buckets.begin() + idx_stop) throw std::runtime_error("duplicated values in bucket " + std::to_string(i)); // or retry construction with different initial seed
+        if (it != buckets.begin() + idx_stop) {
+            if (false) print_bucket(buckets, idx_start, idx_stop);
+            throw std::runtime_error("duplicated hash values in bucket " + std::to_string(i) + "(idx = " + std::to_string((it - buckets.begin()) - idx_start) + ")"); // or retry construction with different initial seed
+        }
         cs = idx_stop;
     }
 }
@@ -25,13 +36,16 @@ mphf::check_buckets(buckets_t& buckets, buckets_md_t const& metadata) const
 void 
 mphf::cuckoo_hashing_cpu(buckets_t& buckets, buckets_md_t& metadata)
 {
+    if (verbose) std::cerr << "[mphf] cuckoo hashing on CPU\n";
     BS::thread_pool pool;
     std::size_t bucket_start = 0;
-    for (std::size_t i = 0; i < buckets.size(); ++i) {
+    for (std::size_t i = 0; i < metadata.size(); ++i) {
+        // std::cerr << "[DEBUG] " << bucket_start << " " << metadata.at(i).bucket_size << "\n";
         pool.push_task(build_cuckoo_table, &buckets.at(bucket_start), &metadata.at(i));
         bucket_start += metadata.at(i).bucket_size;
     }
     pool.wait_for_tasks();
+    if (verbose) std::cerr << "[mphf] cuckoo hashing done\n";
 }
 
 void 
@@ -43,7 +57,9 @@ mphf::cuckoo_hashing_pim(buckets_t& buckets, buckets_md_t& metadata)
 void 
 mphf::build_bucket_type_index(buckets_md_t& metadata)
 {
-    // TODO
+    // pack offsets (bucket sizes)
+    // pack seeds
+    // build retrieval data-structure
 }
 
 //-----------------------------------------------------------------------------
