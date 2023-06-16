@@ -32,6 +32,8 @@ inline PIMHash hash2hash(IDXHash input);
 class mphf
 {
     public:
+        using hash_t = uint64_t; // FIXME VERY VERY BAD for fitting WRAM
+
         class options_t
         {
             public:
@@ -51,8 +53,6 @@ class mphf
                 bool pim;
                 bool verbose;
         };
-        using hash_t = uint64_t; // VERY VERY BAD for fitting WRAM
-        // using bucket_t = std::vector<hash_t>;
 
         template <class Iterator>
         mphf(Iterator start, Iterator stop, options_t const& opts);
@@ -63,7 +63,7 @@ class mphf
 
         std::size_t get_key_count() const noexcept {return nkeys;}
         std::size_t get_bucket_count() const noexcept {return nbuckets;}
-        std::size_t get_bucket_size() const noexcept {return bucket_size;}
+        std::size_t get_bucket_size() const noexcept {return expected_bucket_size;}
 
         template <typename KeyType> 
         std::size_t operator()(KeyType const& key) const noexcept;
@@ -78,7 +78,7 @@ class mphf
         using buckets_md_t = std::vector<bucket_metadata_t>;
         uint64_t seed;
         std::size_t nkeys;
-        std::size_t bucket_size;
+        std::size_t expected_bucket_size;
         std::size_t nbuckets;
         bool pim;
         bool verbose;
@@ -101,9 +101,9 @@ class mphf
 
 template <class Iterator>
 mphf::mphf(Iterator start, Iterator stop, options_t const& opts)
-    : seed(opts.seed), nkeys(opts.number_of_keys), bucket_size(opts.bucket_size), pim(opts.pim), verbose(opts.verbose)
+    : seed(opts.seed), nkeys(opts.number_of_keys), expected_bucket_size(opts.bucket_size), pim(opts.pim), verbose(opts.verbose)
 {
-    nbuckets = nkeys / bucket_size + 1;
+    nbuckets = nkeys / expected_bucket_size + 1;
     buckets_md_t metadata; // buckets and their metadata are kept separate because they have different lifespans
     {
         buckets_t buckets;
@@ -140,7 +140,7 @@ template <class Visitor>
 void 
 mphf::visit(Visitor& visitor)
 {
-    visitor.apply(bucket_size);
+    visitor.apply(expected_bucket_size);
     visitor.apply(nkeys);
     visitor.apply(nbuckets);
     // TODO
@@ -150,10 +150,10 @@ template <class Iterator>
 void 
 mphf::bucket_keys(Iterator start, Iterator const& stop, buckets_t& buckets, buckets_md_t& metadata, std::size_t available_memory, std::string const& tmp_dir) const
 {
-    auto coll_prob_one_bucket = get_hash_collision_probability<hash_t>(bucket_size);
+    auto coll_prob_one_bucket = get_hash_collision_probability<hash_t>(expected_bucket_size);
     auto coll_prob_buckets = 1 - std::pow(1.0 - coll_prob_one_bucket, nbuckets);
     if (verbose) {
-        std::cerr << "[mphf] Hash collision probability of " << 8*sizeof(hash_t) << "-bit keys for " << bucket_size << " keys in buckets = " << coll_prob_one_bucket << "\n";
+        std::cerr << "[mphf] Hash collision probability of " << 8*sizeof(hash_t) << "-bit keys for " << expected_bucket_size << " keys in buckets = " << coll_prob_one_bucket << "\n";
         std::cerr << "[mphf] Probability of having at least one collision among " << nbuckets << " buckets: " << coll_prob_buckets << "\n";
     }
     // if (coll_prob_buckets > 0.01) throw std::runtime_error("Collison probability too large to have a successful construction");

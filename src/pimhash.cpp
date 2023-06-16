@@ -1,7 +1,9 @@
 #include <limits>
 #include <cassert>
-#include "../include/pimhash.hpp"
 #include "../bundled/thread-pool/include/BS_thread_pool.hpp"
+#include "../bundled/biolib/include/member_iterator.hpp"
+#include "../include/pimhash.hpp"
+
 extern "C" {
 #include "../dpu/cuckoo_builder.h"
 }
@@ -57,8 +59,15 @@ mphf::cuckoo_hashing_pim(buckets_t& buckets, buckets_md_t& metadata)
 void 
 mphf::build_bucket_type_index(buckets_md_t& metadata)
 {
+    using namespace iterators;
+    assert(metadata.size() == nbuckets);
     // pack offsets (bucket sizes)
+    bit::ef::array sequence(member_iterator(metadata.begin(), [](bucket_metadata_t const& bucket) {return bucket.bucket_size;}), metadata.size(), nkeys);
+
     // pack seeds
+    auto seed_extractor = [](bucket_metadata_t const& bucket) {return bucket.seed;};
+    std::vector<bucket_seed_t> bucket_seeds(member_iterator(metadata.begin(), seed_extractor), 
+                                            member_iterator(metadata.  end(), seed_extractor));
     // build retrieval data-structure
 }
 
