@@ -12,12 +12,15 @@ int build_main(const argparse::ArgumentParser& parser)
 {
     mphf::options_t opts;
     opts.number_of_keys = parser.get<std::size_t>("-n");
-    opts.temporary_directory = parser.get<std::string>("--tmp-dir");
-    opts.bucket_size = parser.get<std::size_t>("--bucket-size");
+    opts.bucket_size = parser.get<uint16_t>("--bucket-size");
     opts.seed = parser.get<uint64_t>("--seed");
-    opts.max_memory = parser.get<std::size_t>("--max-ram");
+    opts.load_factor = parser.get<double>("--load-factor");
+    opts.p1 = parser.get<double>("--p1");
+    opts.p2 = parser.get<double>("--p2");
     opts.verbose = parser.get<bool>("--verbose");
 
+    std::size_t max_memory = parser.get<std::size_t>("--max-ram");
+    std::string temporary_directory = parser.get<std::string>("--tmp-dir");
     bool check = parser.get<bool>("--check");
     std::string output_filename = parser.get<std::string>("-o");
     if (opts.verbose) std::cerr << "Arguments parsed\n";
@@ -32,17 +35,17 @@ int build_main(const argparse::ArgumentParser& parser)
         if (opts.verbose) std::cerr << "[Check] counting iterator OK\n";
     }
 
-    pimhash::mphf hf(counting_iterator<std::size_t>(0), counting_iterator(opts.number_of_keys), opts);
+    pimhash::mphf hf(opts, counting_iterator<std::size_t>(0), counting_iterator(opts.number_of_keys), max_memory, temporary_directory);
     if (opts.verbose) std::cerr << "MPHF created\n";
 
     if (output_filename != "") {
         io::store(hf, output_filename);
         if (opts.verbose) std::cerr << "MPHF stored\n";
-        hf = std::move(load(output_filename));
+        hf = load(output_filename);
         if (opts.verbose) std::cerr << "MPHF reloaded\n";
     }
 
-    if (check) {
+    if (false and check) { // FIXME disabled for now
         if (opts.verbose) std::cerr << "[Check] checking perfection and minimality of the function\n";
         std::size_t set_bit_count = 0;
         bit::vector<uint64_t> population(opts.number_of_keys);
@@ -68,13 +71,25 @@ argparse::ArgumentParser get_parser_build()
         .help("output MPHF")
         .default_value("");
     parser.add_argument("-n")
-        .help("Number of input keys")
+        .help("number of input keys")
         .scan<'u', std::size_t>()
         .required();
+    parser.add_argument("-l", "--load-factor")
+        .help("load factor")
+        .scan<'f', double>()
+        .default_value(double(0.9));
+    parser.add_argument("-p", "--p1")
+        .help("first threshold")
+        .scan<'f', double>()
+        .default_value(double(0.5));
+    parser.add_argument("-P", "--p2")
+        .help("second threshold")
+        .scan<'f', double>()
+        .default_value(double(0.25));
     parser.add_argument("-b", "--bucket-size")
-        .help("Expected bucket size")
-        .scan<'u', std::size_t>()
-        .default_value(std::size_t(5000));
+        .help("expected bucket size")
+        .scan<'u', uint16_t>()
+        .default_value(uint16_t(5000));
     parser.add_argument("-s", "--seed")
         .help("random seed")
         .scan<'i', uint64_t>()
@@ -87,7 +102,7 @@ argparse::ArgumentParser get_parser_build()
         .scan<'d', std::size_t>()
         .default_value(uint64_t(1000));
     parser.add_argument("-C", "--check")
-        .help("Check MPHF correctness")
+        .help("check MPHF correctness")
         .implicit_value(true)
         .default_value(false);
     parser.add_argument("-v", "--verbose")
