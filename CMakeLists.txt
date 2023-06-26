@@ -58,8 +58,10 @@ add_subdirectory(bundled/biolib)
 add_executable(pimhash src/main.cpp ${PIMHASH_SOURCES})
 target_link_libraries(pimhash argparse biolib)
 
-# cmake_print_variables(CMAKE_CXX_FLAGS)
+add_executable(std_hash_table benchmarks/202307xx_delivrable/std_hash_table.cpp)
+# target_link_libraries(std_hash_table)
+add_executable(khash_hash_table benchmarks/202307xx_delivrable/khash_hash_table.cpp)
 
-# add_executable(test_popcount tests/popcount_test.cpp)
+# cmake_print_variables(CMAKE_CXX_FLAGS)
 
 # Tests------------------------------------------------------------------------
