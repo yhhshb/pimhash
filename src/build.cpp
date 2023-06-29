@@ -3,13 +3,14 @@
 #include "../bundled/biolib/include/bit_vector.hpp"
 #include "../bundled/biolib/include/io.hpp"
 #include "../include/pimhash.hpp"
-#include "../include/utils.hpp"
+#include "../include/counting_iterator.hpp"
 #include "../include/build.hpp"
 
 namespace pimhash {
 
 int build_main(const argparse::ArgumentParser& parser)
 {
+    using namespace iterators;
     mphf::options_t opts;
     opts.number_of_keys = parser.get<std::size_t>("-n");
     opts.bucket_size = parser.get<uint16_t>("--bucket-size");

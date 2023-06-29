@@ -1,7 +1,7 @@
-#ifndef UTILS_HPP
-#define UTILS_HPP
+#ifndef COUNTING_ITERATOR_HPP
+#define COUNTING_ITERATOR_HPP
 
-namespace pimhash {
+namespace iterators {
 
 template <typename T>
 class counting_iterator
@@ -23,6 +23,6 @@ class counting_iterator
         friend bool operator!=(counting_iterator const& a, counting_iterator const& b) {return not (a == b);}
 };
 
-} // namespace pimhash
+} // namespace iterators
 
-#endif // UTILS_HPP
+#endif // COUNTING_ITERATOR_HPP

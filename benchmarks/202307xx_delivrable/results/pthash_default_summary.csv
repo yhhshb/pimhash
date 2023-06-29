@@ -1,0 +1,117 @@
+Hierarchy Level,Metric Name,Metric Value
+0,Elapsed Time,5.150971
+1,Clockticks,22568520000
+1,Instructions Retired,34506940000
+1,CPI Rate,0.654028
+1,MUX Reliability,0.999339
+1,Retiring,38.3
+2,Light Operations,35.4
+3,FP Arithmetic,0.0
+4,FP x87,0.0
+4,FP Scalar,0.0
+4,FP Vector,0.0
+5,128-bit FP Vector,0.0
+5,256-bit FP Vector,0.0
+3,Memory Operations,10.6
+3,Fused Instructions,2.6
+3,Non Fused Branches,1.6
+3,Nop Instructions,0.1
+3,Other,20.5
+2,Heavy Operations,2.8
+3,Few Uops Instructions,1.1
+3,Microcode Sequencer,1.8
+4,Assists,0.0
+4,CISC,1.8
+1,Front-End Bound,13.7
+2,Front-End Latency,5.9
+3,ICache Misses,0.1
+3,ITLB Overhead,0.1
+3,Branch Resteers,5.4
+4,Mispredicts Resteers,4.5
+4,Clears Resteers,0.0
+4,Unknown Branches,0.9
+3,DSB Switches,4.7
+3,Length Changing Prefixes,0.0
+3,MS Switches,1.5
+2,Front-End Bandwidth,7.7
+3,Front-End Bandwidth MITE,4.2
+4,Decoder-0 Alone,1.5
+3,Front-End Bandwidth DSB,7.1
+3,Front-End Bandwidth LSD,0.0
+3,(Info) DSB Coverage,78.0
+3,(Info) LSD Coverage,0.0
+3,(Info) DSB Misses,100.0
+1,Bad Speculation,29.8
+2,Branch Mispredict,29.7
+2,Machine Clears,0.1
+1,Back-End Bound,18.3
+2,Memory Bound,3.8
+3,L1 Bound,9.4
+4,DTLB Overhead,100.0
+5,Load STLB Hit,100.0
+5,Load STLB Miss,0.0
+4,Loads Blocked by Store Forwarding,0.4
+4,Lock Latency,0.0
+4,Split Loads,0.0
+4,4K Aliasing,0.2
+4,FB Full,0.5
+3,L2 Bound,0.2
+3,L3 Bound,0.1
+4,Contested Accesses,0.0
+4,Data Sharing,0.0
+4,L3 Latency,0.4
+4,SQ Full,0.0
+3,DRAM Bound,0.1
+4,Memory Bandwidth,0.3
+4,Memory Latency,2.7
+3,Store Bound,0.0
+4,Store Latency,0.8
+4,False Sharing,0.0
+4,Split Stores,0.0
+4,DTLB Store Overhead,0.1
+5,Store STLB Hit,0.1
+5,Store STLB Miss,0.0
+2,Core Bound,14.5
+3,Divider,1.4
+3,Port Utilization,27.9
+4,Cycles of 0 Ports Utilized,10.6
+5,Serializing Operations,2.1
+6,Slow Pause,0.0
+5,Mixing Vectors,0.0
+4,Cycles of 1 Port Utilized,8.7
+4,Cycles of 2 Ports Utilized,11.0
+4,Cycles of 3+ Ports Utilized,19.6
+5,ALU Operation Utilization,31.2
+6,Port 0,24.8
+6,Port 1,30.0
+6,Port 5,27.1
+6,Port 6,42.8
+5,Load Operation Utilization,30.0
+6,Port 2,32.1
+6,Port 3,33.0
+5,Store Operation Utilization,14.7
+6,Port 4,14.7
+6,Port 7,9.6
+4,Vector Capacity Usage (FPU),23.3
+1,Average CPU Frequency,4676326482.080773
+1,Total Thread Count,1
+1,Paused Time,0.0
+0,Effective Physical Core Utilization,15.6% (0.937 out of 6)
+1,Effective Logical Core Utilization,7.8% (0.937 out of 12)
+0,Collection and Platform Info,
+1,Application Command Line,/home/yoshihiro/workspace/bin/pthash/build/test_internal_memory_single_mphf 
+1,User Name,root
+1,Operating System,5.19.0-45-generic DISTRIB_ID=Ubuntu DISTRIB_RELEASE=22.04 DISTRIB_CODENAME=jammy DISTRIB_DESCRIPTION="Ubuntu 22.04.2 LTS"
+1,Computer Name,compiu-pro
+1,Result Size,97902126
+1,Collection start time,09:26:42 29/06/2023 UTC
+1,Collection stop time,09:26:48 29/06/2023 UTC
+1,Collector Type,Event-based sampling driver
+1,CPU,
+2,Name,Intel(R) microarchitecture code named Coffeelake
+2,Frequency,3695996842
+2,Logical CPU Count,12
+2,Max DRAM Single-Package Bandwidth,36000000000.000000
+2,Cache Allocation Technology,
+3,Level 2 capability,not detected
+3,Level 3 capability,not detected
