@@ -2,7 +2,7 @@
 #define PIMHASH_HPP
 
 extern "C" {
-#include "../dpu/cuckoo_types.h"
+#include "../dpu/cuckoo_builder.h"
 #include "../dpu/pengyhash32.h"
 }
 
@@ -78,7 +78,7 @@ class mphf
         friend mphf&& load(std::string const& path);
     
     private:
-        using buckets_t = std::vector<hash_t>;
+        using buckets_t = std::vector<host_hash_t>;
         using buckets_md_t = std::vector<bucket_metadata_t>;
         options_t options;
         std::size_t nbuckets;
@@ -151,10 +151,10 @@ template <class Iterator>
 void 
 mphf::bucket_keys(Iterator start, Iterator const& stop, buckets_t& buckets, buckets_md_t& metadata, std::size_t available_memory, std::string const& tmp_dir) const
 {
-    auto coll_prob_one_bucket = get_hash_collision_probability<hash_t>(options.bucket_size);
+    auto coll_prob_one_bucket = get_hash_collision_probability<dpu_hash_t>(options.bucket_size);
     auto coll_prob_buckets = 1 - std::pow(1.0 - coll_prob_one_bucket, nbuckets);
     if (options.verbose) {
-        std::cerr << "[mphf] Hash collision probability of " << 8*sizeof(hash_t) << "-bit keys for " << options.bucket_size << " keys in buckets = " << coll_prob_one_bucket << "\n";
+        std::cerr << "[mphf] Hash collision probability of " << 8*sizeof(dpu_hash_t) << "-bit keys for " << options.bucket_size << " keys in buckets = " << coll_prob_one_bucket << "\n";
         std::cerr << "[mphf] Probability of having at least one collision among " << nbuckets << " buckets: " << coll_prob_buckets << "\n";
     }
     // if (coll_prob_buckets > 0.01) throw std::runtime_error("Collison probability too large to have a successful construction");

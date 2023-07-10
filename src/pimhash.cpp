@@ -21,6 +21,7 @@ mphf::print_bucket(buckets_t const& buckets, std::size_t start_idx, std::size_t 
     }
 }
 
+// TODO: port it to DPU (find a way to check for collisions efficiently)
 template <typename T, typename Iterator>
 void
 squeeze_bucket(Iterator start, Iterator stop) 
@@ -59,7 +60,7 @@ mphf::check_buckets(buckets_t& buckets, buckets_md_t const& metadata) const
             if (false) print_bucket(buckets, idx_start, idx_stop);
             throw std::runtime_error("duplicated hash values in bucket " + std::to_string(i) + "(idx = " + std::to_string((it - buckets.begin()) - idx_start) + ")"); // or retry construction with different initial seed
         }
-        squeeze_bucket<uint16_t>(buckets.begin() + idx_start, buckets.begin() + idx_stop);
+        // squeeze_bucket<uint16_t>(buckets.begin() + idx_start, buckets.begin() + idx_stop);
         cs = idx_stop;
     }
 }
