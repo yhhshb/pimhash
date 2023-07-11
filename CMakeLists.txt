@@ -52,15 +52,17 @@ set(PIMHASH_SOURCES
   src/pimhash.cpp
   dpu/cuckoo_builder.c
   dpu/pengyhash32.c
+  dpu/hash_squeezer.c
+  dpu/bit_array.c
 )
 
 add_subdirectory(bundled/biolib)
 add_executable(pimhash src/main.cpp ${PIMHASH_SOURCES})
 target_link_libraries(pimhash argparse biolib)
 
-add_executable(std_hash_table benchmarks/202307xx_delivrable/std_hash_table.cpp)
+# add_executable(std_hash_table benchmarks/202307xx_delivrable/std_hash_table.cpp)
 # target_link_libraries(std_hash_table)
-add_executable(khash_hash_table benchmarks/202307xx_delivrable/khash_hash_table.cpp)
+# add_executable(khash_hash_table benchmarks/202307xx_delivrable/khash_hash_table.cpp)
 
 # cmake_print_variables(CMAKE_CXX_FLAGS)
 

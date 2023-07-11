@@ -1,9 +1,10 @@
 #include <stdlib.h>
+#include <string.h>
 #include "bit_array.h"
 
-int bv_create(bv_t* bv_ptr, dpu_size_t size) {
+int bv_create(bv_t bv_ptr, dpu_size_t size) {
     if (bv_ptr == NULL) return ERROR_NULL_OBJECT;
-    *bv_ptr = (uint8_t) malloc((size >> 2)); // 2 * (size / 8) = size / 4 = size >> 2
+    bv_ptr = (bv_t) malloc((size >> 2)); // 2 * (size / 8) = size / 4 = size >> 2
     return SUCCESS;
 }
 
@@ -22,9 +23,8 @@ int bv_put(bv_t bv, dpu_size_t size, dpu_size_t pos, uint8_t val) {
     return SUCCESS;
 }
 
-int bv_destroy(bv_t* bv_ptr) {
-    if (bv_ptr == NULL || *bv_ptr == NULL) return ERROR_NULL_OBJECT;
-    free(*bv_ptr);
-    *bv_ptr = NULL;
+int bv_destroy(bv_t bv_ptr) {
+    if (bv_ptr == NULL) return ERROR_NULL_OBJECT;
+    free(bv_ptr);
     return SUCCESS;
 }

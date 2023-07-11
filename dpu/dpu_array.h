@@ -4,6 +4,8 @@
 /*
  * Library for static arrays in MRAM.
  * WRAM/MRAM management is transparent to the user.
+ * 
+ * TODO: use DPU supporting library to write implementation
  */
 
 #include <stdlib.h>
@@ -25,30 +27,27 @@
 #endif
 #endif /* dat_unused */
 
-#define __DPU_ARRAY_TYPE(T) \
+#define __DPU_ARRAY_TYPE(name, T) \
 	typedef struct dpu_array_##name##_s { \
 		dpu_size_t size; \
 		T* data; \
 	} dpu_array_##name##_t;
 
 #define __DPU_ARRAY_IMPL(name, SCOPE,  T) \
-    SCOPE int dat_create_##name## (dpu_array_##name##_t **array, dpu_size_t size) { \
-        if (array == NULL || *array == NULL) return ERROR_NULL_OBJECT; \
-        *array->size = size; \
-        *array->data = (T*) malloc(sizeof(T) * size); /*FIXME allocate DPU MRAM*/ \ 
-        if (*array->data == NULL) return ERROR_BAD_ALLOC; \
+    SCOPE int dat_create_##name (dpu_array_##name##_t* array, dpu_size_t size, dpu_size_t cache_block_size, dpu_size_t cache_nblocks) { \
+        if (array == NULL) return ERROR_NULL_OBJECT; \
+        array->size = size; \
+        array->data = (T*) malloc(sizeof(T) * size); /* FIXME allocate DPU MRAM */ \
+        if (array->data == NULL) return ERROR_BAD_ALLOC; \
         return SUCCESS; \
     } \
-    \
-    SCOPE dat_destroy(dpu_array_##name##_t **array) { \
-        if (array == NULL || *array == NULL) return ERROR_NULL_OBJECT; \
-        free(*array)
-    } \
+    SCOPE int dat_destroy_##name (dpu_array_##name##_t *array) { \
+        if (array == NULL) return ERROR_NULL_OBJECT; \
+        free(array->data); \
+        array->data = NULL; \
+        return SUCCESS; \
+    } /*TODO*/
 
-
-// #define dpu_array_t(type) struct { dpu_size_t size; type* data; }
-// #define dat_create(arr, size) ()
-// #define dat_destroy(arr) ()
 // #define dat_at(type, arr, idx) ()
 // #define dat_set(type, arr, idx, val) ()
 

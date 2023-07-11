@@ -5,6 +5,8 @@
 
 #define TRUE 1
 #define FALSE 0
+#define DPU_MAX_TRANSFER_SIZE 2048
+#define DPU_MIN_TRANSFER_SIZE 8
 
 typedef uint32_t dpu_size_t;
 typedef uint16_t bucket_size_t;
@@ -14,7 +16,7 @@ typedef uint8_t assignment_t;
 #define BUCKET_SEED_MAX UINT32_MAX
 
 typedef uint64_t host_hash_t;
-typedef uint64_t dpu_hash_t; // bad for DPU 64KB wram
+typedef dpu_size_t dpu_hash_t; // can we do better (24 bit hashes) ?
 
 enum {
     SUCCESS = 0,

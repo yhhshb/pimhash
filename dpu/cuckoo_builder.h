@@ -20,8 +20,6 @@ int ict_init(cuckoo_table_t table, bucket_size_t size);
 int ict_destroy(cuckoo_table_t* table);
 int ict_build(cuckoo_table_t table, bucket_size_t size, dpu_hash_t const * const bucket, bucket_seed_t seed);
 
-int check_duplicates(dpu_hash_t const * const v, uint8_t elem_byte_size, bucket_size_t nelems); // check sorted array
-int squeeze_hashes(host_hash_t const * const bucket, bucket_size_t bucket_size, bucket_seed_t* squeeze_seed);
-int try_building_cuckoo_table(dpu_hash_t const * const bucket, bucket_metadata_t* metadata);
+int try_building_cuckoo_table(host_hash_t const * const bucket, bucket_metadata_t* metadata);
 
 #endif
