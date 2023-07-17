@@ -73,7 +73,7 @@ class mphf
         std::size_t operator()(KeyType const& key) const noexcept;
 
         template <class Visitor> 
-        void visit(Visitor& visitor);
+        void visit(Visitor& visitor) const;
 
         friend mphf&& load(std::string const& path);
     
@@ -82,13 +82,14 @@ class mphf
         using buckets_md_t = std::vector<bucket_metadata_t>;
         options_t options;
         std::size_t nbuckets;
-        // bit::ef::array sizes;
+        bit::ef::array sizes;
         std::vector<bucket_seed_t> seeds;
 
         template <class Iterator> 
         void bucket_keys(Iterator start, Iterator const& stop, buckets_t& buckets, buckets_md_t& metadata, std::size_t available_memory, std::string const& tmp_dir) const;
         void print_bucket(buckets_t const& buckets, std::size_t start_idx, std::size_t stop_idx) const;
         void check_buckets(buckets_t& buckets, buckets_md_t const& metadata) const;
+        void cuckoo_hashing_cpu_debug(buckets_t& buckets, buckets_md_t& metadata);
         void cuckoo_hashing_cpu(buckets_t& buckets, buckets_md_t& metadata);
         void cuckoo_hashing_pim(buckets_t& buckets, buckets_md_t& metadata);
         // void collect_bucket_metadata_cpu();
@@ -103,7 +104,7 @@ class mphf
 
 template <class Iterator>
 mphf::mphf(options_t const& opts, Iterator start, Iterator stop, std::size_t max_memory, std::string temporary_directory)
-    : options(opts)
+    : options(opts), sizes(start, 0, 0)
 {
     nbuckets = options.number_of_keys / options.bucket_size + 1;
     buckets_md_t metadata; // buckets and their metadata are kept separate because they have different lifespans
@@ -118,7 +119,8 @@ mphf::mphf(options_t const& opts, Iterator start, Iterator stop, std::size_t max
             cuckoo_hashing_pim(buckets, metadata);
             // collect_bucket_metadata_pim();
         } else {
-            cuckoo_hashing_cpu(buckets, metadata);
+            cuckoo_hashing_cpu_debug(buckets, metadata);
+            // cuckoo_hashing_cpu(buckets, metadata);
             // collect_bucket_metadata_cpu();
         }
         build_bucket_type_index(buckets, metadata);
@@ -140,10 +142,10 @@ mphf::operator()(KeyType const& key) const noexcept
 
 template <class Visitor> 
 void 
-mphf::visit(Visitor& visitor)
+mphf::visit(Visitor& visitor) const
 {
-    visitor.apply(options);
-    visitor.apply(nbuckets);
+    // visitor.apply(options);
+    // visitor.apply(nbuckets);
     // TODO
 }
 

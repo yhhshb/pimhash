@@ -39,6 +39,26 @@ mphf::check_buckets(buckets_t& buckets, buckets_md_t const& metadata) const
 }
 
 void 
+mphf::cuckoo_hashing_cpu_debug(buckets_t& buckets, buckets_md_t& metadata)
+{
+    if (options.verbose) std::cerr << "[mphf] cuckoo hashing on CPU\n";
+    BS::thread_pool pool;
+    std::size_t bucket_start = 0;
+    std::vector<int> exits;
+    for (std::size_t i = 0; i < metadata.size(); ++i) {
+        if (metadata.at(i).assignments == nullptr) {
+            metadata[i].assignments = (assignment_t*)calloc(metadata.at(i).bucket_size, sizeof(assignment_t));
+        }
+        exits.push_back(try_building_cuckoo_table(&buckets.at(bucket_start), &metadata.at(i)));
+        bucket_start += metadata.at(i).bucket_size;
+    }
+    for (auto& e : exits) {
+        if (e != SUCCESS) throw std::runtime_error("One of the DPU threads failed");
+    }
+    if (options.verbose) std::cerr << "[mphf] cuckoo hashing done\n";
+}
+
+void 
 mphf::cuckoo_hashing_cpu(buckets_t& buckets, buckets_md_t& metadata)
 {
     if (options.verbose) std::cerr << "[mphf] cuckoo hashing on CPU\n";
@@ -48,6 +68,9 @@ mphf::cuckoo_hashing_cpu(buckets_t& buckets, buckets_md_t& metadata)
     std::vector<std::future<int>> exits;
 #endif
     for (std::size_t i = 0; i < metadata.size(); ++i) {
+        if (metadata.at(i).assignments == nullptr) {
+            metadata[i].assignments = (assignment_t*)malloc(metadata.at(i).bucket_size * sizeof(assignment_t));
+        }
         // std::cerr << "[DEBUG] " << bucket_start << " " << metadata.at(i).bucket_size << "\n";
 #ifndef NDEBUG
         exits.push_back(pool.submit(try_building_cuckoo_table, &buckets.at(bucket_start), &metadata.at(i)));
@@ -81,14 +104,14 @@ mphf::build_bucket_type_index(buckets_t& buckets, buckets_md_t& metadata)
     // pack offsets (bucket sizes)
     auto size_itr = member_iterator(metadata.begin(), [](bucket_metadata_t const& bucket) {return bucket.bucket_size;});
     auto citr = cumulative_iterator<decltype(size_itr), std::size_t>(size_itr);
-    bit::ef::array sequence(citr, metadata.size(), options.number_of_keys);
-    // sizes(std::move(sequence));
+    sizes = bit::ef::array(citr, metadata.size(), options.number_of_keys);
     // pack seeds
     auto seed_extractor = [](bucket_metadata_t const& bucket) {return bucket.seed;};
-    std::vector<bucket_seed_t> bucket_seeds(member_iterator(metadata.begin(), seed_extractor), 
-                                            member_iterator(metadata.  end(), seed_extractor));
-    seeds.swap(bucket_seeds);
+    seeds = std::vector<bucket_seed_t> (member_iterator(metadata.begin(), seed_extractor), member_iterator(metadata.  end(), seed_extractor));
     // build retrieval data-structure
+    for (auto bucket_metadata : metadata) {
+        if (bucket_metadata.assignments != nullptr) free(bucket_metadata.assignments);
+    }
     // TODO (analyze output data)
 }
 
