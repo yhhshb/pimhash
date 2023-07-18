@@ -89,6 +89,7 @@ class mphf
         void bucket_keys(Iterator start, Iterator const& stop, buckets_t& buckets, buckets_md_t& metadata, std::size_t available_memory, std::string const& tmp_dir) const;
         void print_bucket(buckets_t const& buckets, std::size_t start_idx, std::size_t stop_idx) const;
         void check_buckets(buckets_t& buckets, buckets_md_t const& metadata) const;
+        cuckoo_opt_t get_bucket_cuckoo_options(bucket_metadata_t const& metadata) const;
         void cuckoo_hashing_cpu_debug(buckets_t& buckets, buckets_md_t& metadata);
         void cuckoo_hashing_cpu(buckets_t& buckets, buckets_md_t& metadata);
         void cuckoo_hashing_pim(buckets_t& buckets, buckets_md_t& metadata);
@@ -106,6 +107,7 @@ template <class Iterator>
 mphf::mphf(options_t const& opts, Iterator start, Iterator stop, std::size_t max_memory, std::string temporary_directory)
     : options(opts), sizes(start, 0, 0)
 {
+    if (options.p1 + options.p2 > 1) throw std::logic_error("The sum of the class probabilities is > 1");
     nbuckets = options.number_of_keys / options.bucket_size + 1;
     buckets_md_t metadata; // buckets and their metadata are kept separate because they have different lifespans
     {

@@ -18,12 +18,18 @@ typedef struct {
 } cell_t;
 typedef cell_t* cuckoo_table_t;
 
+typedef struct {
+    dpu_size_t p1_thr;
+    dpu_size_t p2_thr;
+    bucket_size_t cuckoo_size;
+} cuckoo_opt_t;
+
 int ict_create(cuckoo_table_t* table, bucket_size_t size);
 int ict_init(cuckoo_table_t table, bucket_size_t size);
 int ict_destroy(cuckoo_table_t* table);
-bucket_size_t ict_at(cuckoo_table_t table, bucket_size_t size, bucket_size_t idx);
-int ict_build(cuckoo_table_t table, bucket_metadata_t* metadata, dpu_hash_t const * const bucket);
+int ict_at(cuckoo_table_t table, bucket_size_t size, bucket_size_t idx, bucket_size_t* value);
+int ict_build(cuckoo_table_t table, bucket_metadata_t* metadata, dpu_hash_t const * const bucket, cuckoo_opt_t const * const cuckoo_opts);
 
-int try_building_cuckoo_table(host_hash_t const * const bucket, bucket_metadata_t* metadata);
+int try_building_cuckoo_table(host_hash_t const * const bucket, bucket_metadata_t* metadata, cuckoo_opt_t cuckoo_opts);
 
 #endif

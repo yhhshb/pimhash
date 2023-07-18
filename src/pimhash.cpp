@@ -38,6 +38,18 @@ mphf::check_buckets(buckets_t& buckets, buckets_md_t const& metadata) const
     }
 }
 
+cuckoo_opt_t 
+mphf::get_bucket_cuckoo_options(bucket_metadata_t const& metadata) const
+{
+    cuckoo_opt_t r;
+    r.p1_thr = options.p1 * std::numeric_limits<dpu_size_t>::max();
+    r.p2_thr = r.p1_thr + options.p2 * std::numeric_limits<dpu_size_t>::max();
+    auto c = static_cast<std::size_t>(static_cast<double>(metadata.bucket_size) / options.load_factor);
+    if (c > std::numeric_limits<bucket_size_t>::max()) throw std::overflow_error("Cuckoo size greater than maximum representable value");
+    r.cuckoo_size = c;
+    return r;
+}
+
 void 
 mphf::cuckoo_hashing_cpu_debug(buckets_t& buckets, buckets_md_t& metadata)
 {
@@ -49,7 +61,7 @@ mphf::cuckoo_hashing_cpu_debug(buckets_t& buckets, buckets_md_t& metadata)
         if (metadata.at(i).assignments == nullptr) {
             metadata[i].assignments = (assignment_t*)calloc(metadata.at(i).bucket_size, sizeof(assignment_t));
         }
-        exits.push_back(try_building_cuckoo_table(&buckets.at(bucket_start), &metadata.at(i)));
+        exits.push_back(try_building_cuckoo_table(&buckets.at(bucket_start), &metadata.at(i), get_bucket_cuckoo_options(metadata.at(i))));
         bucket_start += metadata.at(i).bucket_size;
     }
     for (auto& e : exits) {
@@ -69,11 +81,11 @@ mphf::cuckoo_hashing_cpu(buckets_t& buckets, buckets_md_t& metadata)
 #endif
     for (std::size_t i = 0; i < metadata.size(); ++i) {
         if (metadata.at(i).assignments == nullptr) {
-            metadata[i].assignments = (assignment_t*)malloc(metadata.at(i).bucket_size * sizeof(assignment_t));
+            metadata[i].assignments = (assignment_t*)calloc(metadata.at(i).bucket_size, sizeof(assignment_t));
         }
         // std::cerr << "[DEBUG] " << bucket_start << " " << metadata.at(i).bucket_size << "\n";
 #ifndef NDEBUG
-        exits.push_back(pool.submit(try_building_cuckoo_table, &buckets.at(bucket_start), &metadata.at(i)));
+        exits.push_back(pool.submit(try_building_cuckoo_table, &buckets.at(bucket_start), &metadata.at(i), get_bucket_cuckoo_options(metadata.at(i))));
 #else
         pool.push_task(try_building_cuckoo_table, &buckets.at(bucket_start), &metadata.at(i));
 #endif
