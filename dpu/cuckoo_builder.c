@@ -74,7 +74,8 @@ int ict_build(cuckoo_table_t table, bucket_metadata_t* metadata, dpu_hash_t cons
     count = 0;
     err = SUCCESS;
     for (i = 0; !err && i < metadata->bucket_size; ++i) {
-        hval = pengyhash32(&bucket[i], sizeof(dpu_hash_t), metadata->seed + metadata->assignments[i]); 
+        hval = get_key_mask(bucket[i], cuckoo_opts); /* reusing hval variable and hashing actual key */
+        hval = pengyhash32(&bucket[i], sizeof(dpu_hash_t), metadata->seed + metadata->assignments[i] & hval); 
         idx = ((uint64_t)hval * (uint64_t)cuckoo_opts->cuckoo_size) >> 32; /* bad performance on DPU -> can we do better? */
         err = ict_at(table, cuckoo_opts->cuckoo_size, idx, &origin_i);
 #ifdef RATTLE_KICKING
@@ -91,7 +92,7 @@ int ict_build(cuckoo_table_t table, bucket_metadata_t* metadata, dpu_hash_t cons
             fprintf(stderr, "key at index %lu has mask %lu\n", origin_i, hval);
             #endif
             current_hash_index = ++metadata->assignments[origin_i] & hval; /* (((uint8_t)1 << hval) - 1) */;
-            hval = pengyhash32(&bucket[origin_i], sizeof(dpu_hash_t), metadata->seed + metadata->assignments[origin_i]);
+            hval = pengyhash32(&bucket[origin_i], sizeof(dpu_hash_t), metadata->seed + metadata->assignments[origin_i] & hval);
             idx = ((uint64_t)hval * (uint64_t)cuckoo_opts->cuckoo_size) >> 32; /* same as before */
             err = ict_at(table, cuckoo_opts->cuckoo_size, idx, &origin_j); /* save previous value of the new position for origin_i */
 #ifdef RATTLE_KICKING
@@ -157,7 +158,9 @@ int try_building_cuckoo_table(host_hash_t const * const bucket, bucket_metadata_
         memset(metadata->assignments, 0, metadata->bucket_size * sizeof(assignment_t));
     }
     free(squeezed_bucket);
+#ifndef NDEBUG
     if (!err) err = ict_check_table(ct, cuckoo_opts.cuckoo_size, metadata->bucket_size);
+#endif
     ict_destroy(&ct);
     return err;
 }
