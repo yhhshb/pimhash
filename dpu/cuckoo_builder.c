@@ -47,73 +47,117 @@ int ict_at(cuckoo_table_t table, bucket_size_t size, bucket_size_t idx, bucket_s
     return SUCCESS;
 }
 
-int get_key_class(dpu_hash_t val, cuckoo_opt_t const * const probs) {
+uint8_t get_key_class(dpu_hash_t val, cuckoo_opt_t const * const probs) {
+    /* OPTIMIZATION: pre-calculate keys types? */
     dpu_hash_t hval = pengyhash32(&val, sizeof(val), UINT32_MAX); /*assignemnt seed is fixed*/
     if (hval < probs->p1_thr) return 1;
     else if (hval < probs->p2_thr) return 2;
     else return 3;
-    // dpu_size_t class_idx = (dpu_size_t)((((uint64_t)hval << 2) + hval) >> 32); /* Fastmod for mod 3 */
-    // return class_idx + 1;
 }
 
-int ict_build(cuckoo_table_t table, bucket_metadata_t* metadata, dpu_hash_t const * const bucket, cuckoo_opt_t const * const cuckoo_opts) {
+uint8_t get_key_mask(dpu_hash_t val, cuckoo_opt_t const * const probs) {
+    /* OPTIMIZATION: pre-calculate keys types? */
+    dpu_hash_t hval = pengyhash32(&val, sizeof(val), UINT32_MAX); /*assignemnt seed is fixed*/
+    if (hval < probs->p1_thr) return 0x01;
+    else if (hval < probs->p2_thr) return 0x03;
+    else return 0x07;
+}
+
+int ict_build(cuckoo_table_t table, bucket_metadata_t* metadata, dpu_hash_t const * const bucket, cuckoo_opt_t const * const cuckoo_opts, uint8_t verbose) {
     bucket_size_t i, origin_i, origin_j;
     dpu_size_t hval;
+    dpu_size_t trials, count;
     bucket_size_t idx;
     uint8_t current_hash_index;
     int err;
 
-    dpu_size_t count;
-
+    count = 0;
     err = SUCCESS;
     for (i = 0; !err && i < metadata->bucket_size; ++i) {
         hval = pengyhash32(&bucket[i], sizeof(dpu_hash_t), metadata->seed + metadata->assignments[i]); 
         idx = ((uint64_t)hval * (uint64_t)cuckoo_opts->cuckoo_size) >> 32; /* bad performance on DPU -> can we do better? */
-        err = ict_at(table, cuckoo_opts->cuckoo_size, idx, &origin_i); /* TODO implement rattle kicking */
-        fprintf(stderr, "table[%lu] = %lu\n", idx, i);
-        table[idx].origin_bucket_index = i; /* new value is always placed since it's a cuckoo */
-        count = 0;
-        while (!err && origin_i != EMPTY_BUCKET_MARKER) { /*bucket was occupied, cuckoo hashing applies */
-            ++count;
-            current_hash_index = ++metadata->assignments[origin_i];
-            hval = get_key_class(bucket[origin_i], cuckoo_opts); /* reusing hval variable and hashing actual key */
-            fprintf(stderr, "key %lu, class %lu, hf %lu\n", origin_i, hval, current_hash_index);
-            if (current_hash_index >= ((uint8_t)1 << hval)) return ERROR_OUT_OF_BOUND;
+        err = ict_at(table, cuckoo_opts->cuckoo_size, idx, &origin_i);
+#ifdef RATTLE_KICKING
+        if (origin_i == EMPTY_BUCKET_MARKER || metadata->assignments[i] < metadata->assignments[origin_i]) 
+#endif
+        table[idx].origin_bucket_index = i;
+#ifdef RATTLE_KICKING
+        else origin_i = i;
+#endif
+        trials = 0;
+        while (!err && origin_i != EMPTY_BUCKET_MARKER && trials < MAX_TRIALS) { /*bucket was occupied, cuckoo hashing applies */
+            hval = get_key_mask(bucket[origin_i], cuckoo_opts); /* reusing hval variable and hashing actual key */
+            #ifdef PDBG 
+            fprintf(stderr, "key at index %lu has mask %lu\n", origin_i, hval);
+            #endif
+            current_hash_index = ++metadata->assignments[origin_i] & hval; /* (((uint8_t)1 << hval) - 1) */;
             hval = pengyhash32(&bucket[origin_i], sizeof(dpu_hash_t), metadata->seed + metadata->assignments[origin_i]);
             idx = ((uint64_t)hval * (uint64_t)cuckoo_opts->cuckoo_size) >> 32; /* same as before */
             err = ict_at(table, cuckoo_opts->cuckoo_size, idx, &origin_j); /* save previous value of the new position for origin_i */
-            fprintf(stderr, "table[%lu] = %lu\n", idx, origin_i);
-            table[idx].origin_bucket_index = origin_i; /* actual placement of origin_i into its new bucket */
+#ifdef RATTLE_KICKING
+            if (origin_j == EMPTY_BUCKET_MARKER || metadata->assignments[origin_j] < metadata->assignments[origin_i]) {
+#endif
+                table[idx].origin_bucket_index = origin_i; /* actual placement of origin_i into its new bucket */
+#ifdef RATTLE_KICKING
+            } else {
+                origin_j = origin_i; /* retry origin_i in the next loop */
+            }
+#endif
             origin_i = origin_j;
+            ++trials;
+            ++count;
         }
-        fprintf(stderr, "# displacements = %lu\n", count);
+        if (trials >= MAX_TRIALS) err = ERROR_OUT_OF_BOUND;
+        #ifdef PDBG
+            if (!err) fprintf(stderr, "success after %lu trials\n", trials);
+            else fprintf(stderr, "failed to build cuckoo hash table (trials = %lu)\n", trials);
+        #endif
     }
+    if (verbose) fprintf(stderr, "Total movements due to collisions: %lu\n", count);
     return err;
 }
 
-int try_building_cuckoo_table(host_hash_t const * const bucket, bucket_metadata_t* metadata, cuckoo_opt_t cuckoo_opts) {
+int ict_check_table(cuckoo_table_t table, bucket_size_t cuckoo_size, bucket_size_t bucket_size) {
+    dpu_size_t i, count;
+    uint8_t* cells;
+    int err;
+    err = SUCCESS;
+    count = 0;
+    cells = (uint8_t*)calloc(bucket_size, 1);
+    for (i = 0; !err && i < cuckoo_size; ++i) {
+        if (table[i].origin_bucket_index != EMPTY_BUCKET_MARKER) {
+            ++count;
+            if (cells[table[i].origin_bucket_index]) err = ERROR_CHECK_FAIL;
+            else ++cells[table[i].origin_bucket_index];
+        }
+    }
+    free(cells);
+    if (count != bucket_size) err = ERROR_CHECK_FAIL;
+    return err;
+}
+
+int try_building_cuckoo_table(host_hash_t const * const bucket, bucket_metadata_t* metadata, cuckoo_opt_t cuckoo_opts, uint8_t verbose) {
     dpu_hash_t* squeezed_bucket;
     cuckoo_table_t ct;
     int err;
 
     ct = NULL;
     metadata->seed = 0;
-    // ict_create(&ct, metadata->bucket_size);
-    // ict_init(ct, metadata->bucket_size);
     ict_create(&ct, cuckoo_opts.cuckoo_size);
     ict_init(ct, cuckoo_opts.cuckoo_size);
-    print_bucket_info(bucket, metadata, &cuckoo_opts);
+    if (verbose) print_bucket_info(bucket, metadata, &cuckoo_opts);
 
     squeezed_bucket = (dpu_hash_t*) malloc(metadata->bucket_size * sizeof(dpu_hash_t));
     if ((err = squeeze_hashes(bucket, metadata->bucket_size, &metadata->squeeze_seed, squeezed_bucket)) != SUCCESS) return err;
-    while ((err = ict_build(ct, metadata, squeezed_bucket, &cuckoo_opts)) != SUCCESS) { 
-        fprintf(stderr, "cuckoo construction failed with error code %d\n", err);
+    while ((err = ict_build(ct, metadata, squeezed_bucket, &cuckoo_opts, verbose)) != SUCCESS) { 
+        if (verbose) fprintf(stderr, "cuckoo construction failed with error code %d\n", err);
         ++metadata->seed;
-        if (metadata->seed != 0) return ERROR_SEED_OVERFLOW; /* FIXME == outside debug */
+        if (metadata->seed == 0) return ERROR_SEED_OVERFLOW;
         ict_init(ct, metadata->bucket_size);
         memset(metadata->assignments, 0, metadata->bucket_size * sizeof(assignment_t));
     }
     free(squeezed_bucket);
+    if (!err) err = ict_check_table(ct, cuckoo_opts.cuckoo_size, metadata->bucket_size);
     ict_destroy(&ct);
-    return SUCCESS;
+    return err;
 }

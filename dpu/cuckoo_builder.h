@@ -5,6 +5,9 @@
 
 #define EMPTY_BUCKET_MARKER 0xFFFF
 #define IRREGULAR_HASH_MASK 0x07
+#define MAX_TRIALS 10000
+#define RATTLE_KICKING
+// #define PDBG
 
 typedef struct {
     bucket_seed_t seed;          // bucket primary seed used for placing elements
@@ -28,8 +31,9 @@ int ict_create(cuckoo_table_t* table, bucket_size_t size);
 int ict_init(cuckoo_table_t table, bucket_size_t size);
 int ict_destroy(cuckoo_table_t* table);
 int ict_at(cuckoo_table_t table, bucket_size_t size, bucket_size_t idx, bucket_size_t* value);
-int ict_build(cuckoo_table_t table, bucket_metadata_t* metadata, dpu_hash_t const * const bucket, cuckoo_opt_t const * const cuckoo_opts);
+int ict_build(cuckoo_table_t table, bucket_metadata_t* metadata, dpu_hash_t const * const bucket, cuckoo_opt_t const * const cuckoo_opts, uint8_t verbose);
+int ict_check_table(cuckoo_table_t table, bucket_size_t cuckoo_size, bucket_size_t bucket_size);
 
-int try_building_cuckoo_table(host_hash_t const * const bucket, bucket_metadata_t* metadata, cuckoo_opt_t cuckoo_opts);
+int try_building_cuckoo_table(host_hash_t const * const bucket, bucket_metadata_t* metadata, cuckoo_opt_t cuckoo_opts, uint8_t verbose);
 
 #endif

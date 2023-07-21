@@ -61,7 +61,7 @@ mphf::cuckoo_hashing_cpu_debug(buckets_t& buckets, buckets_md_t& metadata)
         if (metadata.at(i).assignments == nullptr) {
             metadata[i].assignments = (assignment_t*)calloc(metadata.at(i).bucket_size, sizeof(assignment_t));
         }
-        exits.push_back(try_building_cuckoo_table(&buckets.at(bucket_start), &metadata.at(i), get_bucket_cuckoo_options(metadata.at(i))));
+        exits.push_back(try_building_cuckoo_table(&buckets.at(bucket_start), &metadata.at(i), get_bucket_cuckoo_options(metadata.at(i)), uint8_t(options.verbose)));
         bucket_start += metadata.at(i).bucket_size;
     }
     for (auto& e : exits) {
@@ -85,9 +85,9 @@ mphf::cuckoo_hashing_cpu(buckets_t& buckets, buckets_md_t& metadata)
         }
         // std::cerr << "[DEBUG] " << bucket_start << " " << metadata.at(i).bucket_size << "\n";
 #ifndef NDEBUG
-        exits.push_back(pool.submit(try_building_cuckoo_table, &buckets.at(bucket_start), &metadata.at(i), get_bucket_cuckoo_options(metadata.at(i))));
+        exits.push_back(pool.submit(try_building_cuckoo_table, &buckets.at(bucket_start), &metadata.at(i), get_bucket_cuckoo_options(metadata.at(i)), uint8_t(options.verbose)));
 #else
-        pool.push_task(try_building_cuckoo_table, &buckets.at(bucket_start), &metadata.at(i));
+        pool.push_task(try_building_cuckoo_table, &buckets.at(bucket_start), &metadata.at(i), uint8_t(options.verbose));
 #endif
         bucket_start += metadata.at(i).bucket_size;
     }
@@ -103,7 +103,19 @@ mphf::cuckoo_hashing_cpu(buckets_t& buckets, buckets_md_t& metadata)
 }
 
 void 
+mphf::collect_bucket_metadata_cpu()
+{
+    return; /* When using the CPU everything is shared in-place */
+}
+
+void 
 mphf::cuckoo_hashing_pim(buckets_t& buckets, buckets_md_t& metadata)
+{
+    // TODO
+}
+
+void 
+mphf::collect_bucket_metadata_pim()
 {
     // TODO
 }
@@ -113,13 +125,22 @@ mphf::build_bucket_type_index(buckets_t& buckets, buckets_md_t& metadata)
 {
     using namespace iterators;
     assert(metadata.size() == nbuckets);
-    // pack offsets (bucket sizes)
-    auto size_itr = member_iterator(metadata.begin(), [](bucket_metadata_t const& bucket) {return bucket.bucket_size;});
-    auto citr = cumulative_iterator<decltype(size_itr), std::size_t>(size_itr);
-    sizes = bit::ef::array(citr, metadata.size(), options.number_of_keys);
-    // pack seeds
-    auto seed_extractor = [](bucket_metadata_t const& bucket) {return bucket.seed;};
-    seeds = std::vector<bucket_seed_t> (member_iterator(metadata.begin(), seed_extractor), member_iterator(metadata.  end(), seed_extractor));
+    { // pack offsets (bucket sizes)
+        auto size_itr = member_iterator(metadata.begin(), [](bucket_metadata_t const& bucket) {return bucket.bucket_size;});
+        auto citr = cumulative_iterator<decltype(size_itr), std::size_t>(size_itr);
+        sizes = bit::ef::array(citr, metadata.size(), options.number_of_keys);
+    }
+    { // pack squeeze seeds
+        std::size_t squeeze_sum = 0;
+        for (auto const& b : metadata) squeeze_sum += b.squeeze_seed; // compute squeeze buckets sum
+        auto squeeze_itr = member_iterator(metadata.begin(), [](bucket_metadata_t const& bucket) {return bucket.squeeze_seed;});
+        auto citr = cumulative_iterator<decltype(squeeze_itr), std::size_t>(squeeze_itr);
+        squeeze_seeds = bit::ef::array(citr, metadata.size(), squeeze_sum);
+    }
+    { // pack placement seeds
+        auto placement_seed_extractor = [](bucket_metadata_t const& bucket) {return bucket.seed;};
+        placement_seeds = std::vector<bucket_seed_t> (member_iterator(metadata.begin(), placement_seed_extractor), member_iterator(metadata.  end(), placement_seed_extractor));
+    }
     // build retrieval data-structure
     for (auto bucket_metadata : metadata) {
         if (bucket_metadata.assignments != nullptr) free(bucket_metadata.assignments);
@@ -132,7 +153,7 @@ mphf::build_bucket_type_index(buckets_t& buckets, buckets_md_t& metadata)
 bucket_seed_t 
 mphf::get_bucket_seed(std::size_t bucket_index) const
 {
-    return seeds.at(bucket_index);
+    return placement_seeds.at(bucket_index);
 }
 
 uint8_t 

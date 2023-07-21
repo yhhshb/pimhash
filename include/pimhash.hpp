@@ -56,7 +56,7 @@ class mphf
                 bool verbose;
 
                 template <class Visitor>
-                void visit(Visitor& visitor);
+                void visit(Visitor& visitor) const;
         };
 
         template <class Iterator>
@@ -83,7 +83,8 @@ class mphf
         options_t options;
         std::size_t nbuckets;
         bit::ef::array sizes;
-        std::vector<bucket_seed_t> seeds;
+        bit::ef::array squeeze_seeds;
+        std::vector<bucket_seed_t> placement_seeds;
 
         template <class Iterator> 
         void bucket_keys(Iterator start, Iterator const& stop, buckets_t& buckets, buckets_md_t& metadata, std::size_t available_memory, std::string const& tmp_dir) const;
@@ -93,8 +94,8 @@ class mphf
         void cuckoo_hashing_cpu_debug(buckets_t& buckets, buckets_md_t& metadata);
         void cuckoo_hashing_cpu(buckets_t& buckets, buckets_md_t& metadata);
         void cuckoo_hashing_pim(buckets_t& buckets, buckets_md_t& metadata);
-        // void collect_bucket_metadata_cpu();
-        // void collect_bucket_metadata_pim();
+        void collect_bucket_metadata_cpu();
+        void collect_bucket_metadata_pim();
         void build_bucket_type_index(buckets_t& buckets, buckets_md_t& metadata);
 
         bucket_seed_t get_bucket_seed(std::size_t bucket_index) const;
@@ -105,9 +106,10 @@ class mphf
 
 template <class Iterator>
 mphf::mphf(options_t const& opts, Iterator start, Iterator stop, std::size_t max_memory, std::string temporary_directory)
-    : options(opts), sizes(start, 0, 0)
+    : options(opts), sizes(start, 0, 0), squeeze_seeds(start, 0, 0)
 {
     if (options.p1 + options.p2 > 1) throw std::logic_error("The sum of the class probabilities is > 1");
+    if (options.load_factor > 1) throw std::logic_error("Load factor must be <= 1\n");
     nbuckets = options.number_of_keys / options.bucket_size + 1;
     buckets_md_t metadata; // buckets and their metadata are kept separate because they have different lifespans
     {
@@ -123,7 +125,7 @@ mphf::mphf(options_t const& opts, Iterator start, Iterator stop, std::size_t max
         } else {
             cuckoo_hashing_cpu_debug(buckets, metadata);
             // cuckoo_hashing_cpu(buckets, metadata);
-            // collect_bucket_metadata_cpu();
+            collect_bucket_metadata_cpu();
         }
         build_bucket_type_index(buckets, metadata);
     }
@@ -146,8 +148,11 @@ template <class Visitor>
 void 
 mphf::visit(Visitor& visitor) const
 {
-    // visitor.apply(options);
-    // visitor.apply(nbuckets);
+    visitor.apply(options);
+    visitor.apply(nbuckets);
+    visitor.apply(sizes);
+    visitor.apply(squeeze_seeds);
+    visitor.apply(placement_seeds);
     // TODO
 }
 
@@ -200,7 +205,7 @@ mphf::bucket_keys(Iterator start, Iterator const& stop, buckets_t& buckets, buck
 mphf&& load(std::string const& path);
 
 template <class Visitor>
-void mphf::options_t::visit(Visitor& visitor)
+void mphf::options_t::visit(Visitor& visitor) const
 {   
     visitor.apply(number_of_keys);
     visitor.apply(seed);
