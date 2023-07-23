@@ -56,16 +56,13 @@ mphf::cuckoo_hashing_cpu_debug(buckets_t& buckets, buckets_md_t& metadata)
     if (options.verbose) std::cerr << "[mphf] cuckoo hashing on CPU\n";
     BS::thread_pool pool;
     std::size_t bucket_start = 0;
-    std::vector<int> exits;
     for (std::size_t i = 0; i < metadata.size(); ++i) {
         if (metadata.at(i).assignments == nullptr) {
             metadata[i].assignments = (assignment_t*)calloc(metadata.at(i).bucket_size, sizeof(assignment_t));
         }
-        exits.push_back(try_building_cuckoo_table(&buckets.at(bucket_start), &metadata.at(i), get_bucket_cuckoo_options(metadata.at(i)), uint8_t(options.verbose)));
+        int err = try_building_cuckoo_table(&buckets.at(bucket_start), &metadata.at(i), get_bucket_cuckoo_options(metadata.at(i)), uint8_t(options.verbose));
         bucket_start += metadata.at(i).bucket_size;
-    }
-    for (auto& e : exits) {
-        if (e != SUCCESS) throw std::runtime_error("One of the DPU threads failed");
+        if (err) throw std::runtime_error("One of the DPU threads failed with error code = " + std::to_string(err) + " (bucket " + std::to_string(i) + ")");
     }
     if (options.verbose) std::cerr << "[mphf] cuckoo hashing done\n";
 }
@@ -135,11 +132,14 @@ mphf::build_bucket_type_index(buckets_t& buckets, buckets_md_t& metadata)
         for (auto const& b : metadata) squeeze_sum += b.squeeze_seed; // compute squeeze buckets sum
         auto squeeze_itr = member_iterator(metadata.begin(), [](bucket_metadata_t const& bucket) {return bucket.squeeze_seed;});
         auto citr = cumulative_iterator<decltype(squeeze_itr), std::size_t>(squeeze_itr);
-        squeeze_seeds = bit::ef::array(citr, metadata.size(), squeeze_sum);
+        squeeze_seeds = bit::ef::array(citr, metadata.size(), squeeze_sum); // FIXME RLE instead ?
     }
     { // pack placement seeds
         auto placement_seed_extractor = [](bucket_metadata_t const& bucket) {return bucket.seed;};
-        placement_seeds = std::vector<bucket_seed_t> (member_iterator(metadata.begin(), placement_seed_extractor), member_iterator(metadata.  end(), placement_seed_extractor));
+        placement_seeds = std::vector<bucket_seed_t> (
+            member_iterator(metadata.begin(), placement_seed_extractor), 
+            member_iterator(metadata.end(), placement_seed_extractor)
+        );
     }
     // build retrieval data-structure
     for (auto bucket_metadata : metadata) {

@@ -120,12 +120,13 @@ mphf::mphf(options_t const& opts, Iterator start, Iterator stop, std::size_t max
         check_buckets(buckets, metadata);
 #endif
         if (options.pim) { // normal or PIM implementation
-            cuckoo_hashing_pim(buckets, metadata);
+            assert(false);
+            // cuckoo_hashing_pim(buckets, metadata);
             // collect_bucket_metadata_pim();
         } else {
-            cuckoo_hashing_cpu_debug(buckets, metadata);
-            // cuckoo_hashing_cpu(buckets, metadata);
-            collect_bucket_metadata_cpu();
+            // cuckoo_hashing_cpu_debug(buckets, metadata);
+            cuckoo_hashing_cpu(buckets, metadata);
+            // collect_bucket_metadata_cpu();
         }
         build_bucket_type_index(buckets, metadata);
     }

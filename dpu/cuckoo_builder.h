@@ -27,10 +27,10 @@ typedef struct {
     bucket_size_t cuckoo_size;
 } cuckoo_opt_t;
 
-int ict_create(cuckoo_table_t* table, bucket_size_t size);
-int ict_init(cuckoo_table_t table, bucket_size_t size);
+int ict_create(cuckoo_table_t* table, dpu_size_t size);
+int ict_init(cuckoo_table_t table, dpu_size_t size);
 int ict_destroy(cuckoo_table_t* table);
-int ict_at(cuckoo_table_t table, bucket_size_t size, bucket_size_t idx, bucket_size_t* value);
+int ict_at(cuckoo_table_t table, dpu_size_t size, bucket_size_t idx, bucket_size_t* value);
 int ict_build(cuckoo_table_t table, bucket_metadata_t* metadata, dpu_hash_t const * const bucket, cuckoo_opt_t const * const cuckoo_opts, uint8_t verbose);
 int ict_check_table(cuckoo_table_t table, bucket_size_t cuckoo_size, bucket_size_t bucket_size);
 

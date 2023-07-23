@@ -101,7 +101,7 @@ argparse::ArgumentParser get_parser_build()
     parser.add_argument("-m", "--max-ram")
         .help("RAM limit (MB)")
         .scan<'d', std::size_t>()
-        .default_value(uint64_t(1000));
+        .default_value(std::size_t(1000));
     parser.add_argument("-C", "--check")
         .help("check MPHF correctness")
         .implicit_value(true)
