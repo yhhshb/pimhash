@@ -169,7 +169,7 @@ def vtune_plot_main(args):
     sns.move_legend(ax, "center left", bbox_to_anchor=(1, 0.5), ncol=1, title=None, frameon=False)
     ax.set_xlabel("% of pipeline slots")
     plt.gcf().set_size_inches(args.aspect_ratio_x, args.aspect_ratio_y)
-    if (args.output): fig.savefig(args.output + ".pdf", bbox_inches="tight")
+    if (args.output): fig.savefig(args.output, bbox_inches="tight")
     else: plt.show()
 
 def hotspots_postprocessing(input_csv_filename, function_rename: dict):
@@ -256,7 +256,7 @@ def hotspots_plot_main(args):
         assert(outdir.exists)
         basename = pathlib.Path(f).stem
         # print(basename)
-        savepath = outdir.joinpath(basename).with_suffix(".pdf")
+        savepath = outdir.joinpath(basename).with_suffix(".png")
         # print(savepath)
         fig.savefig(savepath, bbox_inches="tight")
         # plt.show()
