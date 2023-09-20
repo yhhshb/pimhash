@@ -102,7 +102,7 @@ mphf::collision_array_cpu_debug(buckets_t& buckets, buckets_md_t& metadata)
 void 
 mphf::cuckoo_hashing_cpu(buckets_t& buckets, buckets_md_t& metadata)
 {
-    if (options.verbose) std::cerr << "[mphf] cuckoo hashing on CPU\n";
+    if (options.verbose) std::cerr << "[mphf] cuckoo hashing on CPU, hardware concurrency = " << std::thread::hardware_concurrency() << "\n";
     BS::thread_pool pool;
     std::size_t bucket_start = 0;
 #ifndef NDEBUG
