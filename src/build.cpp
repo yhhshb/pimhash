@@ -1,9 +1,10 @@
 #include <string>
 #include <iostream>
+
+#include "../bundled/biolib/include/counting_iterator.hpp"
 #include "../bundled/biolib/include/bit_vector.hpp"
-#include "../bundled/biolib/include/io.hpp"
+
 #include "../include/pimhash.hpp"
-#include "../include/counting_iterator.hpp"
 #include "../include/build.hpp"
 
 namespace pimhash {
@@ -46,18 +47,21 @@ int build_main(const argparse::ArgumentParser& parser)
         if (opts.verbose) std::cerr << "MPHF reloaded\n";
     }
 
-    if (false and check) { // FIXME disabled for now
-        if (opts.verbose) std::cerr << "[Check] checking perfection and minimality of the function\n";
-        std::size_t set_bit_count = 0;
-        bit::vector<uint64_t> population(opts.number_of_keys);
-        for(std::size_t i = 0; i < opts.number_of_keys; ++i) {
-            auto idx = hf(i);
-            if (population.at(idx)) throw std::runtime_error("[Check] collision");
-            population.set(idx);
-            ++set_bit_count;
+    if (check) {
+        std::cerr << "Checking is disabled for now since the MPHF isn't fully functional\n";
+        if (false) {
+            if (opts.verbose) std::cerr << "[Check] checking perfection and minimality of the function\n";
+            std::size_t set_bit_count = 0;
+            bit::vector<uint64_t> population(opts.number_of_keys);
+            for(std::size_t i = 0; i < opts.number_of_keys; ++i) {
+                auto idx = hf(i);
+                if (population.at(idx)) throw std::runtime_error("[Check] collision");
+                population.set(idx);
+                ++set_bit_count;
+            }
+            if (set_bit_count != population.size()) throw std::runtime_error("[Check] the MPHF is not minimal");
+            std::cerr << "[Check] MPHF OK\n";
         }
-        if (set_bit_count != population.size()) throw std::runtime_error("[Check] the MPHF is not minimal");
-        std::cerr << "[Check] MPHF OK\n";
     }
     return 0;
 }

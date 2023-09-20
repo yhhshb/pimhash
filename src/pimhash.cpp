@@ -53,6 +53,7 @@ mphf::get_bucket_cuckoo_options(bucket_metadata_t const& metadata) const
 void 
 mphf::cuckoo_hashing_cpu_debug(buckets_t& buckets, buckets_md_t& metadata)
 {
+    std::cerr << "WARNING: Using CPU debug construction (slow)\n"; 
     if (options.verbose) std::cerr << "[mphf] cuckoo hashing on CPU\n";
     std::size_t bucket_start = 0;
     for (std::size_t i = 0; i < metadata.size(); ++i) {
@@ -69,6 +70,7 @@ mphf::cuckoo_hashing_cpu_debug(buckets_t& buckets, buckets_md_t& metadata)
 void 
 mphf::collision_array_cpu_debug(buckets_t& buckets, buckets_md_t& metadata)
 { // generate histogram to see the distribution of seeds when inserting into a simple binary array
+    std::cerr << "WARNING: Using exploratory analysis right now\n"; 
     if (options.verbose) std::cerr << "[mphf] try placing keys into binary vector\n";
     std::size_t bucket_start = 0, size_sum = 0;
     std::vector<pilot_t> pilots;

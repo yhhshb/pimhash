@@ -13,14 +13,13 @@ extern "C" {
 #include <cstring>
 #include <iterator>
 #include <iostream>
-#include "../bundled/biolib/include/hash.hpp"
-#include "../bundled/biolib/include/memory_mapped_file.hpp"
-#include "../bundled/biolib/include/io.hpp"
-#include "../bundled/biolib/include/cumulative_iterator.hpp"
-#include "../bundled/biolib/include/elias_fano.hpp"
-#include "../bundled/fastrange.hpp"
-
 #include <cmath>
+
+#include "../bundled/biolib/include/elias_fano.hpp"
+#include "../bundled/biolib/include/hash.hpp"
+#include "../bundled/biolib/include/io.hpp"
+
+#include "../bundled/fastrange.hpp"
 
 namespace pimhash {
 
@@ -125,7 +124,6 @@ mphf::mphf(options_t const& opts, Iterator start, Iterator stop, std::size_t max
             // cuckoo_hashing_pim(buckets, metadata);
             // collect_bucket_metadata_pim();
         } else {
-            std::cerr << "WARNING: Using exploratory analysis right now\n"; 
             // cuckoo_hashing_cpu_debug(buckets, metadata);
             cuckoo_hashing_cpu(buckets, metadata);
             // collision_array_cpu_debug(buckets, metadata);
@@ -152,11 +150,11 @@ template <class Visitor>
 void 
 mphf::visit(Visitor& visitor) const
 {
-    visitor.apply(options);
-    visitor.apply(nbuckets);
-    visitor.apply(sizes);
-    visitor.apply(squeeze_seeds);
-    visitor.apply(placement_seeds);
+    visitor.visit(options);
+    visitor.visit(nbuckets);
+    visitor.visit(sizes);
+    visitor.visit(squeeze_seeds);
+    visitor.visit(placement_seeds);
     // TODO
 }
 
@@ -211,14 +209,14 @@ mphf&& load(std::string const& path);
 template <class Visitor>
 void mphf::options_t::visit(Visitor& visitor) const
 {   
-    visitor.apply(number_of_keys);
-    visitor.apply(seed);
-    visitor.apply(bucket_size);
-    visitor.apply(load_factor);
-    visitor.apply(p1);
-    visitor.apply(p2);
-    visitor.apply(pim);
-    visitor.apply(verbose);
+    visitor.visit(number_of_keys);
+    visitor.visit(seed);
+    visitor.visit(bucket_size);
+    visitor.visit(load_factor);
+    visitor.visit(p1);
+    visitor.visit(p2);
+    visitor.visit(pim);
+    visitor.visit(verbose);
 } 
 
 // -------------------------------------------------------------------------
