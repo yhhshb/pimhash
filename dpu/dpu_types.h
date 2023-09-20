@@ -12,6 +12,7 @@ typedef uint32_t dpu_size_t;
 typedef uint16_t bucket_size_t;
 typedef uint32_t bucket_seed_t;
 typedef uint8_t assignment_t;
+typedef uint64_t pilot_t; /* exploratory analysis */
 
 #define BUCKET_SEED_MAX UINT32_MAX
 

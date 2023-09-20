@@ -9,7 +9,7 @@ extern "C" {
 #include "../dpu/cuckoo_builder.h"
 }
 
-#include <unordered_set>
+#include <unordered_map> // remove in final version
 
 namespace pimhash {
 
@@ -54,17 +54,47 @@ void
 mphf::cuckoo_hashing_cpu_debug(buckets_t& buckets, buckets_md_t& metadata)
 {
     if (options.verbose) std::cerr << "[mphf] cuckoo hashing on CPU\n";
-    BS::thread_pool pool;
     std::size_t bucket_start = 0;
     for (std::size_t i = 0; i < metadata.size(); ++i) {
         if (metadata.at(i).assignments == nullptr) {
-            metadata[i].assignments = (assignment_t*)calloc(metadata.at(i).bucket_size, sizeof(assignment_t));
+            metadata[i].assignments = (assignment_t*)calloc(metadata.at(i).bucket_size, sizeof(assignment_t)); // FLAG: ASSIGNMENTS_MALLOC
         }
         int err = try_building_cuckoo_table(&buckets.at(bucket_start), &metadata.at(i), get_bucket_cuckoo_options(metadata.at(i)), uint8_t(options.verbose));
         bucket_start += metadata.at(i).bucket_size;
-        if (err) throw std::runtime_error("One of the DPU threads failed with error code = " + std::to_string(err) + " (bucket " + std::to_string(i) + ")");
+        if (err) throw std::runtime_error("[Cuckoo CPU (Debug)] One of the DPU threads failed with error code = " + std::to_string(err) + " (bucket " + std::to_string(i) + ")");
     }
     if (options.verbose) std::cerr << "[mphf] cuckoo hashing done\n";
+}
+
+void 
+mphf::collision_array_cpu_debug(buckets_t& buckets, buckets_md_t& metadata)
+{ // generate histogram to see the distribution of seeds when inserting into a simple binary array
+    if (options.verbose) std::cerr << "[mphf] try placing keys into binary vector\n";
+    std::size_t bucket_start = 0, size_sum = 0;
+    std::vector<pilot_t> pilots;
+    std::unordered_map<std::size_t, std::size_t> histogram;
+    for (std::size_t i = 0; i < metadata.size(); ++i) {
+        std::cerr << "Placing keys of bucket " << i << "\n";
+        size_sum += metadata.at(i).bucket_size;
+        pilots.resize(metadata.at(i).bucket_size, 0);
+        int err = try_placing_keys(&buckets.at(bucket_start), &metadata.at(i), pilots.data(), uint8_t(options.verbose));
+        if (err) throw std::runtime_error("[Placement CPU (Debug)] One of the DPU threads failed with error code: " + std::to_string(err));
+        for (auto pilot : pilots) {
+            if(histogram.find(pilot) == histogram.end()) {
+                histogram[pilot] = 1;
+            } else {
+                ++histogram[pilot];
+            }
+        }
+        bucket_start += metadata.at(i).bucket_size;
+    }
+    if (options.verbose) std::cerr << "[mphf] collision array done\n";
+    std::size_t total_elements = 0;
+    for (auto p : histogram) {
+        total_elements += p.second;
+        std::cout << p.first << "," << p.second << "\n";
+    }
+    assert(total_elements == size_sum);
 }
 
 void 
@@ -78,7 +108,7 @@ mphf::cuckoo_hashing_cpu(buckets_t& buckets, buckets_md_t& metadata)
 #endif
     for (std::size_t i = 0; i < metadata.size(); ++i) {
         if (metadata.at(i).assignments == nullptr) {
-            metadata[i].assignments = (assignment_t*)calloc(metadata.at(i).bucket_size, sizeof(assignment_t));
+            metadata[i].assignments = (assignment_t*)calloc(metadata.at(i).bucket_size, sizeof(assignment_t)); // FLAG: ASSIGNMENTS_MALLOC
         }
         // std::cerr << "[DEBUG] " << bucket_start << " " << metadata.at(i).bucket_size << "\n";
 #ifndef NDEBUG
@@ -102,7 +132,7 @@ mphf::cuckoo_hashing_cpu(buckets_t& buckets, buckets_md_t& metadata)
 void 
 mphf::collect_bucket_metadata_cpu()
 {
-    return; /* When using the CPU everything is shared in-place */
+    return; /* When using the CPU everything is shared in-place -> nothing to do */
 }
 
 void 
@@ -143,7 +173,8 @@ mphf::build_bucket_type_index(buckets_t& buckets, buckets_md_t& metadata)
     }
     // build retrieval data-structure
     for (auto bucket_metadata : metadata) {
-        if (bucket_metadata.assignments != nullptr) free(bucket_metadata.assignments);
+        
+        if (bucket_metadata.assignments != nullptr) free(bucket_metadata.assignments); // FLAG: ASSIGNMENTS_DEALLOC
     }
     // TODO (analyze output data)
 }

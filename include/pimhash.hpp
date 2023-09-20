@@ -48,7 +48,7 @@ class mphf
                       verbose(false) {}
                 std::size_t number_of_keys;
                 uint64_t seed;
-                uint16_t bucket_size;
+                bucket_size_t bucket_size;
                 double load_factor;
                 double p1;
                 double p2;
@@ -92,6 +92,7 @@ class mphf
         void check_buckets(buckets_t& buckets, buckets_md_t const& metadata) const;
         cuckoo_opt_t get_bucket_cuckoo_options(bucket_metadata_t const& metadata) const;
         void cuckoo_hashing_cpu_debug(buckets_t& buckets, buckets_md_t& metadata);
+        void collision_array_cpu_debug(buckets_t& buckets, buckets_md_t& metadata);
         void cuckoo_hashing_cpu(buckets_t& buckets, buckets_md_t& metadata);
         void cuckoo_hashing_pim(buckets_t& buckets, buckets_md_t& metadata);
         void collect_bucket_metadata_cpu();
@@ -124,9 +125,11 @@ mphf::mphf(options_t const& opts, Iterator start, Iterator stop, std::size_t max
             // cuckoo_hashing_pim(buckets, metadata);
             // collect_bucket_metadata_pim();
         } else {
+            std::cerr << "WARNING: Using exploratory analysis right now\n"; 
             // cuckoo_hashing_cpu_debug(buckets, metadata);
             cuckoo_hashing_cpu(buckets, metadata);
-            // collect_bucket_metadata_cpu();
+            // collision_array_cpu_debug(buckets, metadata);
+            collect_bucket_metadata_cpu();
         }
         build_bucket_type_index(buckets, metadata);
     }
