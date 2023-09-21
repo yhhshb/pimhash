@@ -21,6 +21,8 @@ extern "C" {
 
 #include "../bundled/fastrange.hpp"
 
+#include "ribbon_wrapper.hpp"
+
 namespace pimhash {
 
 // Backport to biolib

@@ -1,5 +1,4 @@
-#ifndef BUILD_HPP
-#define BUILD_HPP
+#pragma once
 
 #include <argparse/argparse.hpp>
 
@@ -9,5 +8,3 @@ argparse::ArgumentParser get_parser_build();
 int build_main(const argparse::ArgumentParser& parser);
 
 } // namespace pimhash
-
-#endif // BUILD_HPP
