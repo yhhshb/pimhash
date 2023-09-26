@@ -160,7 +160,7 @@ mphf::collect_bucket_metadata_pim()
 }
 
 void 
-mphf::build_bucket_type_index(buckets_t& buckets, buckets_md_t& metadata)
+mphf::build_bucket_type_index(buckets_t const& buckets, buckets_md_t& metadata)
 {
     using namespace iterators;
     assert(metadata.size() == nbuckets);
@@ -183,12 +183,28 @@ mphf::build_bucket_type_index(buckets_t& buckets, buckets_md_t& metadata)
             member_iterator(metadata.end(), placement_seed_extractor)
         );
     }
-    // build retrieval data-structure
-    for (auto bucket_metadata : metadata) {
-        
-        if (bucket_metadata.assignments != nullptr) free(bucket_metadata.assignments); // FLAG: ASSIGNMENTS_DEALLOC
+    // build retrieval data-structures
+    auto [count1, count2, count3] = count_hashes_by_type(buckets, metadata);
+    metadata_iterator itr1_begin(*this, buckets, metadata, 1);
+    metadata_iterator itr1_end(buckets, metadata, 1);
+    metadata_iterator itr2_begin(*this, buckets, metadata, 2);
+    metadata_iterator itr2_end(buckets, metadata, 2);
+    metadata_iterator itr3_begin(*this, buckets, metadata, 3);
+    metadata_iterator itr3_end(buckets, metadata, 3);
+    rs1.build(itr1_begin, itr1_end, count1);
+    rs2.build(itr2_begin, itr2_end, count2);
+    rs3.build(itr3_begin, itr3_end, count3);
+
+    for (auto bucket_metadata : metadata) { // dealloc
+        if (bucket_metadata.assignments != nullptr) free(bucket_metadata.assignments); // ASSIGNMENTS_DEALLOC
     }
     // TODO (analyze output data)
+}
+
+std::tuple<std::size_t, std::size_t, std::size_t>
+mphf::count_hashes_by_type(buckets_t const& buckets, buckets_md_t const& metadata)
+{
+
 }
 
 //-----------------------------------------------------------------------------

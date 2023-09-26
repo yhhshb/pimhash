@@ -9,7 +9,6 @@ namespace ribbon_wrapper {
 template<size_t result_bits, typename coefficient_t, class Iterator>
 class ribbon_wrapper
 {
-    
     public:
         struct RetrievalConfig : public ribbon::RConfig<
             8*sizeof(coefficient_t), 

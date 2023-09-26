@@ -140,7 +140,8 @@ class mphf
         void cuckoo_hashing_pim(buckets_t& buckets, buckets_md_t& metadata);
         void collect_bucket_metadata_cpu();
         void collect_bucket_metadata_pim();
-        void build_bucket_type_index(buckets_t& buckets, buckets_md_t& metadata);
+        void build_bucket_type_index(buckets_t const& buckets, buckets_md_t& metadata);
+        std::tuple<std::size_t, std::size_t, std::size_t> count_hashes_by_type(buckets_t const& buckets, buckets_md_t const& metadata);
 
         bucket_seed_t get_bucket_seed(std::size_t bucket_index) const;
         // uint8_t get_key_class(uint64_t key, bucket_seed_t bseed) const;
