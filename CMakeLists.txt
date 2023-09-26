@@ -16,9 +16,9 @@ MESSAGE(STATUS "CMAKE_BUILD_TYPE: " ${CMAKE_BUILD_TYPE})
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 
-if (UNIX AND (CMAKE_HOST_SYSTEM_PROCESSOR STREQUAL "x86_64"))
+if (UNIX AND (CMAKE_HOST_SYSTEM_PROCESSOR STREQUAL "x86_64")) # If working on x86_64
   MESSAGE(STATUS "Compiling with flags: -march=native -mbmi2 -msse4.2")
-  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -march=native") # If working on x86_64
+  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -march=native") 
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -mbmi2 -msse4.2") # for hardware popcount and pdep
 endif()
 
@@ -26,9 +26,9 @@ if (UNIX)
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++17")
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O3")
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall -Wextra")
-  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -ggdb")
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -pthread")
   if (${CMAKE_BUILD_TYPE} STREQUAL "Debug")
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -ggdb")
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-unused-parameter")
   endif()
   if (PIMHASH_USE_SANITIZERS)
@@ -46,6 +46,7 @@ FetchContent_MakeAvailable(argparse)
 
 include_directories(${PROJECT_SOURCE_DIR})
 include_directories(${PROJECT_SOURCE_DIR}/bundled/biolib)
+include_directories(${PROJECT_SOURCE_DIR}/bundled/BuRR)
 
 set(PIMHASH_SOURCES
   src/build.cpp
@@ -57,8 +58,11 @@ set(PIMHASH_SOURCES
 )
 
 add_subdirectory(bundled/biolib)
+add_subdirectory(bundled/BuRR)
 add_executable(pimhash src/main.cpp ${PIMHASH_SOURCES})
 target_link_libraries(pimhash argparse biolib)
+
+add_executable(prova src/unused.cpp)
 
 # add_executable(std_hash_table benchmarks/202307xx_delivrable/std_hash_table.cpp)
 # target_link_libraries(std_hash_table)

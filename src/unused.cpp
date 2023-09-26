@@ -1,4 +1,10 @@
+
+#include "../bundled/biolib/include/bit_operations.hpp"
+// #include <nmmintrin.h>
+#include "../bundled/BuRR/include/ribbon.hpp"
+
 // TODO: port it to DPU (find a way to check for collisions efficiently)
+/*
 template <typename T, typename Iterator>
 void
 squeeze_bucket(Iterator start, Iterator stop) 
@@ -22,4 +28,10 @@ squeeze_bucket(Iterator start, Iterator stop)
     }
     if (squeezed_set.size() != bucket_size) std::cerr << "Unable to squeeze bucket\n";
     else std::cerr << "Squeezing bucket was successful with seed = " << seed << "\n";
+} */
+
+
+int main()
+{
+    return 0;
 }
