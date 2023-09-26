@@ -38,3 +38,8 @@ int try_seed(host_hash_t const * const bucket, bucket_size_t size, bucket_seed_t
     }
     return SUCCESS;
 }
+
+dpu_hash_t get_squeezed_hash(host_hash_t inhash, bucket_seed_t squeeze_seed)
+{
+    return (dpu_hash_t) pengyhash32((void const*)(&inhash), sizeof(host_hash_t), squeeze_seed);
+}

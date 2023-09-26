@@ -9,6 +9,7 @@ extern "C" {
 #include "../bundled/biolib/include/member_iterator.hpp"
 #include "../bundled/biolib/include/cumulative_iterator.hpp"
 #include "../include/pimhash.hpp"
+#include "../dpu/hash_squeezer.h"
 
 #include <unordered_map> // remove in final version
 
@@ -40,11 +41,19 @@ mphf::check_buckets(buckets_t& buckets, buckets_md_t const& metadata) const
 }
 
 cuckoo_opt_t 
-mphf::get_bucket_cuckoo_options(bucket_metadata_t const& metadata) const
+mphf::get_light_cuckoo_options() const noexcept
 {
     cuckoo_opt_t r;
     r.p1_thr = options.p1 * std::numeric_limits<dpu_size_t>::max();
     r.p2_thr = r.p1_thr + options.p2 * std::numeric_limits<dpu_size_t>::max();
+    r.cuckoo_size = 0;
+    return r;
+}
+
+cuckoo_opt_t 
+mphf::get_bucket_cuckoo_options(bucket_metadata_t const& metadata) const
+{
+    cuckoo_opt_t r = get_light_cuckoo_options();
     auto c = static_cast<std::size_t>(static_cast<double>(metadata.bucket_size) / options.load_factor);
     if (c > std::numeric_limits<bucket_size_t>::max()) throw std::overflow_error("Cuckoo size greater than maximum representable value");
     r.cuckoo_size = c;
@@ -158,18 +167,18 @@ mphf::build_bucket_type_index(buckets_t& buckets, buckets_md_t& metadata)
     { // pack offsets (bucket sizes)
         auto size_itr = member_iterator(metadata.begin(), [](bucket_metadata_t const& bucket) {return bucket.bucket_size;});
         auto citr = cumulative_iterator<decltype(size_itr), std::size_t>(size_itr);
-        sizes = bit::ef::array(citr, metadata.size(), options.number_of_keys);
+        sizes = sizes_vector_t(citr, metadata.size(), options.number_of_keys);
     }
     { // pack squeeze seeds
         std::size_t squeeze_sum = 0;
         for (auto const& b : metadata) squeeze_sum += b.squeeze_seed; // compute squeeze buckets sum
         auto squeeze_itr = member_iterator(metadata.begin(), [](bucket_metadata_t const& bucket) {return bucket.squeeze_seed;});
         auto citr = cumulative_iterator<decltype(squeeze_itr), std::size_t>(squeeze_itr);
-        squeeze_seeds = bit::ef::array(citr, metadata.size(), squeeze_sum); // FIXME RLE instead ?
+        squeeze_seeds = squeeze_seeds_vector_t(citr, metadata.size(), squeeze_sum); // FIXME RLE instead ?
     }
     { // pack placement seeds
         auto placement_seed_extractor = [](bucket_metadata_t const& bucket) {return bucket.seed;};
-        placement_seeds = std::vector<bucket_seed_t> (
+        placement_seeds = placement_seeds_vector_t (
             member_iterator(metadata.begin(), placement_seed_extractor), 
             member_iterator(metadata.end(), placement_seed_extractor)
         );
@@ -190,29 +199,81 @@ mphf::get_bucket_seed(std::size_t bucket_index) const
     return placement_seeds.at(bucket_index);
 }
 
-uint8_t 
-mphf::get_key_class(uint64_t key, bucket_seed_t bucket_seed) const
-{
-    void* key_view = reinterpret_cast<void*>(&key);
-    return pengyhash32(key_view, sizeof(key), bucket_seed) % 3 + 1; // class 1, 2 or 3 --> (2, 4, 8) hash functions
-}
+// uint8_t 
+// mphf::get_key_class(uint64_t key, bucket_seed_t bucket_seed) const
+// {
+//     void* key_view = reinterpret_cast<void*>(&key);
+//     return pengyhash32(key_view, sizeof(key), bucket_seed) % 3 + 1; // class 1, 2 or 3 --> (2, 4, 8) hash functions
+// }
 
 uint64_t 
 mphf::get_local_offset(uint8_t key_class, uint32_t bucket_seed) const
 {
+    // compute cuckoo placement
     // auto bucket_size = 
 }
 
 uint64_t 
 mphf::get_global_offset(uint64_t bucket_index) const
 {
-    // sizes.at(bucket_index);
+    return sizes.diff_at(bucket_index);
 }
 
 mphf&&
 load(std::string const& path)
 {
     //TODO
+}
+
+mphf::metadata_iterator::metadata_iterator(buckets_t const& buckets, buckets_md_t const& metadata, uint8_t type)
+    : mbuckets(buckets), mmetadata(metadata), mtype(type), midx(buckets.size()), bssum(0), bmidx(std::numeric_limits<decltype(bmidx)>::max())
+{}
+
+mphf::metadata_iterator::metadata_iterator(mphf const& parent, buckets_t const& buckets, buckets_md_t const& metadata, uint8_t type)
+    : mbuckets(buckets), mmetadata(metadata), mtype(type), midx(0), bssum(0), bmidx(std::numeric_limits<decltype(bmidx)>::max())
+{
+    if (mtype > 3) throw std::runtime_error("[metadata iterator] Emplacements with more than 8 choices are not supported");
+    if (midx > buckets.size()) throw std::out_of_range("[metadata iterator] Index out of range");
+    update_bucket_index();
+    bucket_options = parent.get_light_cuckoo_options();
+}
+
+mphf::metadata_iterator::value_type 
+mphf::metadata_iterator::operator*() const
+{
+    std::size_t index_inside_bucket = mmetadata.at(bmidx).bucket_size - (bmidx - midx);
+    return std::make_pair(mbuckets.at(midx), mmetadata.at(bmidx).assignments[index_inside_bucket]);
+}
+
+mphf::metadata_iterator const& 
+mphf::metadata_iterator::operator++()
+{
+    ++midx;
+    if (midx < mbuckets.size()) {
+        update_bucket_index();
+        while (get_key_class(get_squeezed_hash(mbuckets.at(midx), mmetadata.at(bmidx).squeeze_seed), &bucket_options) != mtype) {
+            ++midx;
+            update_bucket_index();
+        }
+    }
+    return *this;
+}
+
+mphf::metadata_iterator
+mphf::metadata_iterator::operator++(int)
+{
+    auto res = *this;
+    operator++();
+    return res;
+}
+
+void
+mphf::metadata_iterator::update_bucket_index()
+{
+    if (midx >= bssum) {
+        ++bmidx; 
+        bssum += mmetadata.at(bmidx).bucket_size;
+    }
 }
 
 } // namespace pimhash

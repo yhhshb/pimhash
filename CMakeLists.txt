@@ -60,9 +60,7 @@ set(PIMHASH_SOURCES
 add_subdirectory(bundled/biolib)
 add_subdirectory(bundled/BuRR)
 add_executable(pimhash src/main.cpp ${PIMHASH_SOURCES})
-target_link_libraries(pimhash argparse biolib)
-
-add_executable(prova src/unused.cpp)
+target_link_libraries(pimhash argparse biolib BuRR)
 
 # add_executable(std_hash_table benchmarks/202307xx_delivrable/std_hash_table.cpp)
 # target_link_libraries(std_hash_table)

@@ -4,6 +4,8 @@
 #include <cstddef>
 #include "../bundled/BuRR/include/ribbon.hpp"
 
+namespace ribbon_wrapper {
+
 template<size_t result_bits, typename coefficient_t, class Iterator>
 class ribbon_wrapper
 {
@@ -27,7 +29,8 @@ class ribbon_wrapper
         using config_t = RetrievalConfig;
         using ribbon_t = ribbon::ribbon_filter<2, config_t>;
 
-        explicit ribbon_wrapper(Iterator start, Iterator stop, std::size_t n);
+        ribbon_wrapper();
+        void build(Iterator start, Iterator stop, std::size_t n);
         typename Iterator::value_type::second_type retrieve(uint64_t key);
         std::size_t size();
 
@@ -36,7 +39,11 @@ class ribbon_wrapper
 };
 
 template<size_t result_bits, typename coefficient_t, class Iterator>
-ribbon_wrapper<result_bits, coefficient_t, Iterator>::ribbon_wrapper(Iterator start, Iterator stop, std::size_t n) 
+ribbon_wrapper<result_bits, coefficient_t, Iterator>::ribbon_wrapper() {}
+
+template<size_t result_bits, typename coefficient_t, class Iterator>
+void
+ribbon_wrapper<result_bits, coefficient_t, Iterator>::build(Iterator start, Iterator stop, std::size_t n) 
 {
     // IMPORT_RIBBON_CONFIG(config_t);
     ribbon = ribbon::ribbon_filter<2, config_t>(n, 0.95, 42);
@@ -58,3 +65,5 @@ ribbon_wrapper<result_bits, coefficient_t, Iterator>::size()
     // assert(ribbon.Size() > 0);
     return ribbon.Size();
 }
+
+} // namespace ribbon_wrapper

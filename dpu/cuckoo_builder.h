@@ -34,6 +34,7 @@ int ict_at(cuckoo_table_t table, dpu_size_t size, bucket_size_t idx, bucket_size
 /* int ict_build(cuckoo_table_t table, bucket_metadata_t* metadata, dpu_hash_t const * const bucket, cuckoo_opt_t const * const cuckoo_opts, uint8_t verbose); */
 /* int ict_check_table(cuckoo_table_t table, bucket_size_t cuckoo_size, bucket_size_t bucket_size); */
 
+uint8_t get_key_class(dpu_hash_t val, cuckoo_opt_t const * const probs);
 int try_building_cuckoo_table(host_hash_t const * const bucket, bucket_metadata_t* metadata, cuckoo_opt_t cuckoo_opts, uint8_t verbose);
 int try_placing_keys(host_hash_t const * const bucket, bucket_metadata_t* metadata, pilot_t* pilots, uint8_t verbose);
 

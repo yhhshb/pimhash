@@ -21,6 +21,8 @@ extern "C" {
 
 #include "../bundled/fastrange.hpp"
 
+#include "ribbon_wrapper.hpp"
+
 namespace pimhash {
 
 // Backport to biolib
@@ -79,16 +81,58 @@ class mphf
     private:
         using buckets_t = std::vector<host_hash_t>;
         using buckets_md_t = std::vector<bucket_metadata_t>;
+        using sizes_vector_t = bit::ef::array;
+        using squeeze_seeds_vector_t = bit::ef::array;
+        using placement_seeds_vector_t = std::vector<bucket_seed_t>;
+        class metadata_iterator
+        {
+            public:
+                using iterator_category = std::forward_iterator_tag;
+                using difference_type   = std::ptrdiff_t;
+                using value_type        = std::pair<host_hash_t, assignment_t>;
+                using pointer           = value_type*;
+                using reference         = value_type&;
+
+                metadata_iterator(buckets_t const& buckets, buckets_md_t const& mmetadata, uint8_t type); // get end iterator
+                metadata_iterator(mphf const& parent, buckets_t const& buckets, buckets_md_t const& metadata, uint8_t type); // get begin iterator
+                value_type operator*() const;
+                metadata_iterator const& operator++();
+                metadata_iterator operator++(int);
+
+            private:
+                buckets_t const& mbuckets;
+                buckets_md_t const& mmetadata;
+                uint8_t mtype;
+                std::size_t midx;
+                std::size_t bssum;
+                std::size_t bmidx;
+                cuckoo_opt_t bucket_options;
+                void update_bucket_index();
+
+                friend bool operator==(metadata_iterator const& a, metadata_iterator const& b) {
+                    bool c1 = a.mtype == b.mtype;
+                    // bool c2 = a.bmidx == b.bmidx;
+                    // bool c3 = a.bssum == b.bssum;
+                    bool c4 = a.midx == b.midx;
+                    return c1 and c4;
+                };
+                friend bool operator!=(metadata_iterator const& a, metadata_iterator const& b) {return not (a == b);};
+        };
+
         options_t options;
         std::size_t nbuckets;
-        bit::ef::array sizes;
-        bit::ef::array squeeze_seeds;
-        std::vector<bucket_seed_t> placement_seeds;
+        sizes_vector_t sizes;
+        squeeze_seeds_vector_t squeeze_seeds;
+        placement_seeds_vector_t placement_seeds;
+        ribbon_wrapper::ribbon_wrapper<1, uint8_t, metadata_iterator> rs1;
+        ribbon_wrapper::ribbon_wrapper<2, uint8_t, metadata_iterator> rs2;
+        ribbon_wrapper::ribbon_wrapper<3, uint8_t, metadata_iterator> rs3;
 
         template <class Iterator> 
         void bucket_keys(Iterator start, Iterator const& stop, buckets_t& buckets, buckets_md_t& metadata, std::size_t available_memory, std::string const& tmp_dir) const;
         void print_bucket(buckets_t const& buckets, std::size_t start_idx, std::size_t stop_idx) const;
         void check_buckets(buckets_t& buckets, buckets_md_t const& metadata) const;
+        cuckoo_opt_t get_light_cuckoo_options() const noexcept;
         cuckoo_opt_t get_bucket_cuckoo_options(bucket_metadata_t const& metadata) const;
         void cuckoo_hashing_cpu_debug(buckets_t& buckets, buckets_md_t& metadata);
         void collision_array_cpu_debug(buckets_t& buckets, buckets_md_t& metadata);
@@ -99,7 +143,7 @@ class mphf
         void build_bucket_type_index(buckets_t& buckets, buckets_md_t& metadata);
 
         bucket_seed_t get_bucket_seed(std::size_t bucket_index) const;
-        uint8_t get_key_class(uint64_t key, bucket_seed_t bseed) const;
+        // uint8_t get_key_class(uint64_t key, bucket_seed_t bseed) const;
         uint64_t get_local_offset(uint8_t key_class, uint32_t bucket_seed) const;
         uint64_t get_global_offset(uint64_t bucket_index) const;
 };
@@ -140,7 +184,8 @@ mphf::operator()(KeyType const& key) const noexcept
     uint64_t hval = hash::hash64::hash(key, options.seed);
     auto bucket_index = hval % nbuckets;
     auto bucket_seed = get_bucket_seed(bucket_index);
-    auto key_class = get_key_class(hval, bucket_seed);
+    auto bucket_options = get_light_cuckoo_options();
+    auto key_class = get_key_class(hval, &bucket_options);
     auto local_offset = get_local_offset(key_class, bucket_seed);
     auto global_offset = get_global_offset(bucket_index);
     return local_offset + global_offset;
@@ -198,7 +243,7 @@ mphf::bucket_keys(Iterator start, Iterator const& stop, buckets_t& buckets, buck
         std::size_t i = hval % nbuckets; // constants::fastrange(hval, nbuckets);
         auto csum = bucket_size_cumulative_sums.at(i);
         auto ldip = bucket_local_displacements.at(i);
-        buckets[csum + ldip] = hval / nbuckets;//hash2hash<hash_t, decltype(hval)>(hash::hash64::hash(*start, seed));
+        buckets[csum + ldip] = hval; // / nbuckets;//hash2hash<hash_t, decltype(hval)>(hash::hash64::hash(*start, seed));
         ++bucket_local_displacements[i];
     }
     if (options.verbose) std::cerr << "[mphf] bucketing done\n";
