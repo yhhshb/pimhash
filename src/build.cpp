@@ -1,8 +1,8 @@
 #include <string>
 #include <iostream>
 
-#include "../bundled/biolib/include/counting_iterator.hpp"
-#include "../bundled/biolib/include/bit_vector.hpp"
+#include <counting_iterator.hpp>
+#include <bit_vector.hpp>
 
 #include "../include/pimhash.hpp"
 #include "../include/build.hpp"
@@ -19,7 +19,7 @@ int build_main(const argparse::ArgumentParser& parser)
     opts.load_factor = parser.get<double>("--load-factor");
     opts.p1 = parser.get<double>("--p1");
     opts.p2 = parser.get<double>("--p2");
-    opts.verbose = parser.get<bool>("--verbose");
+    opts.verbose = parser.get<unsigned char>("--verbose");
 
     std::size_t max_memory = parser.get<std::size_t>("--max-ram");
     std::string temporary_directory = parser.get<std::string>("--tmp-dir");
@@ -112,8 +112,8 @@ argparse::ArgumentParser get_parser_build()
         .default_value(false);
     parser.add_argument("-v", "--verbose")
         .help("increase output verbosity")
-        .default_value(false)
-        .implicit_value(true);
+        .scan<'d', unsigned char>()
+        .default_value(static_cast<unsigned char>(0));
     return parser;
 }
 

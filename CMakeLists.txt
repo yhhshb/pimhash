@@ -1,5 +1,5 @@
-cmake_minimum_required(VERSION 3.11)
-project(PIMHASH)
+cmake_minimum_required(VERSION 3.14)
+project(pimhash VERSION 0.0.1 LANGUAGES C CXX)
 
 include(CMakePrintHelpers)
 
@@ -38,34 +38,40 @@ endif()
 
 # fetch latest argparse
 include(FetchContent)
+
 FetchContent_Declare(
     argparse
-    GIT_REPOSITORY https://github.com/p-ranav/argparse.git
+    GIT_REPOSITORY https://github.com/yhhshb/argparse.git
 )
 FetchContent_MakeAvailable(argparse)
 
+FetchContent_Declare(
+  biolib-lib
+  GIT_REPOSITORY https://github.com/yhhshb/biolib
+  GIT_TAG dev
+)
+FetchContent_MakeAvailable(biolib-lib)
+
 include_directories(${PROJECT_SOURCE_DIR})
-include_directories(${PROJECT_SOURCE_DIR}/bundled/biolib)
 include_directories(${PROJECT_SOURCE_DIR}/bundled/BuRR)
 
 set(PIMHASH_SOURCES
   src/build.cpp
   src/pimhash.cpp
+  src/ribbon_wrapper.cpp
+  src/utils.cpp
   dpu/cuckoo_builder.c
   dpu/pengyhash32.c
   dpu/hash_squeezer.c
   dpu/bit_array.c
 )
 
-add_subdirectory(bundled/biolib)
 add_subdirectory(bundled/BuRR)
 add_executable(pimhash src/main.cpp ${PIMHASH_SOURCES})
-target_link_libraries(pimhash argparse biolib BuRR)
+target_link_libraries(pimhash PRIVATE biolib::biolib argparse BuRR)
 
 # add_executable(std_hash_table benchmarks/202307xx_delivrable/std_hash_table.cpp)
 # target_link_libraries(std_hash_table)
 # add_executable(khash_hash_table benchmarks/202307xx_delivrable/khash_hash_table.cpp)
-
-# cmake_print_variables(CMAKE_CXX_FLAGS)
 
 # Tests------------------------------------------------------------------------

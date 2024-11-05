@@ -9,15 +9,17 @@ extern "C" {
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+#include <array>
 #include <string>
 #include <cstring>
 #include <iterator>
 #include <iostream>
 #include <cmath>
+#include <cassert>
 
-#include "../bundled/biolib/include/elias_fano.hpp"
-#include "../bundled/biolib/include/hash.hpp"
-#include "../bundled/biolib/include/io.hpp"
+#include <elias_fano.hpp>
+#include <hash.hpp>
+#include <io.hpp>
 
 #include "../bundled/fastrange.hpp"
 
@@ -46,7 +48,10 @@ class mphf
                       p1(0),
                       p2(0),
                       pim(false), 
-                      verbose(false) {}
+                      check(false),
+                      verbose(0),
+                      tmp_dir("")
+                      {}
                 std::size_t number_of_keys;
                 uint64_t seed;
                 bucket_size_t bucket_size;
@@ -54,7 +59,9 @@ class mphf
                 double p1;
                 double p2;
                 bool pim;
-                bool verbose;
+                bool check;
+                unsigned char verbose;
+                std::string tmp_dir;
 
                 template <class Visitor>
                 void visit(Visitor& visitor) const;
@@ -76,6 +83,7 @@ class mphf
         template <class Visitor> 
         void visit(Visitor& visitor) const;
 
+        void save(std::string const& path) const;
         friend mphf&& load(std::string const& path);
     
     private:
@@ -84,49 +92,17 @@ class mphf
         using sizes_vector_t = bit::ef::array;
         using squeeze_seeds_vector_t = bit::ef::array;
         using placement_seeds_vector_t = std::vector<bucket_seed_t>;
-        class metadata_iterator
-        {
-            public:
-                using iterator_category = std::forward_iterator_tag;
-                using difference_type   = std::ptrdiff_t;
-                using value_type        = std::pair<host_hash_t, assignment_t>;
-                using pointer           = value_type*;
-                using reference         = value_type&;
-
-                metadata_iterator(buckets_t const& buckets, buckets_md_t const& mmetadata, uint8_t type); // get end iterator
-                metadata_iterator(mphf const& parent, buckets_t const& buckets, buckets_md_t const& metadata, uint8_t type); // get begin iterator
-                value_type operator*() const;
-                metadata_iterator const& operator++();
-                metadata_iterator operator++(int);
-
-            private:
-                buckets_t const& mbuckets;
-                buckets_md_t const& mmetadata;
-                uint8_t mtype;
-                std::size_t midx;
-                std::size_t bssum;
-                std::size_t bmidx;
-                cuckoo_opt_t bucket_options;
-                void update_bucket_index();
-
-                friend bool operator==(metadata_iterator const& a, metadata_iterator const& b) {
-                    bool c1 = a.mtype == b.mtype;
-                    // bool c2 = a.bmidx == b.bmidx;
-                    // bool c3 = a.bssum == b.bssum;
-                    bool c4 = a.midx == b.midx;
-                    return c1 and c4;
-                };
-                friend bool operator!=(metadata_iterator const& a, metadata_iterator const& b) {return not (a == b);};
-        };
-
+        using hash_assignment_pair_t = std::pair<host_hash_t, assignment_t>;
+        using retrieval_input_t = std::vector<hash_assignment_pair_t>;
+        
         options_t options;
         std::size_t nbuckets;
         sizes_vector_t sizes;
         squeeze_seeds_vector_t squeeze_seeds;
         placement_seeds_vector_t placement_seeds;
-        ribbon_wrapper::ribbon_wrapper<1, uint8_t, metadata_iterator> rs1;
-        ribbon_wrapper::ribbon_wrapper<2, uint8_t, metadata_iterator> rs2;
-        ribbon_wrapper::ribbon_wrapper<3, uint8_t, metadata_iterator> rs3;
+        ribbon_wrapper::ribbon_wrapper<1, uint8_t, retrieval_input_t::iterator> rs1;
+        ribbon_wrapper::ribbon_wrapper<2, uint8_t, retrieval_input_t::iterator> rs2;
+        ribbon_wrapper::ribbon_wrapper<3, uint8_t, retrieval_input_t::iterator> rs3;
 
         template <class Iterator> 
         void bucket_keys(Iterator start, Iterator const& stop, buckets_t& buckets, buckets_md_t& metadata, std::size_t available_memory, std::string const& tmp_dir) const;
@@ -141,12 +117,58 @@ class mphf
         void collect_bucket_metadata_cpu();
         void collect_bucket_metadata_pim();
         void build_bucket_type_index(buckets_t const& buckets, buckets_md_t& metadata);
-        std::tuple<std::size_t, std::size_t, std::size_t> count_hashes_by_type(buckets_t const& buckets, buckets_md_t const& metadata);
 
         bucket_seed_t get_bucket_seed(std::size_t bucket_index) const;
-        // uint8_t get_key_class(uint64_t key, bucket_seed_t bseed) const;
         uint64_t get_local_offset(uint8_t key_class, uint32_t bucket_seed) const;
         uint64_t get_global_offset(uint64_t bucket_index) const;
+
+        // ribbon_wrapper::ribbon_wrapper<1, uint8_t, metadata_iterator> rs1;
+        // ribbon_wrapper::ribbon_wrapper<2, uint8_t, metadata_iterator> rs2;
+        // ribbon_wrapper::ribbon_wrapper<3, uint8_t, metadata_iterator> rs3;
+
+        // class metadata_iterator
+        // {
+        //     public:
+        //         using iterator_category = std::forward_iterator_tag;
+        //         using difference_type   = std::ptrdiff_t;
+        //         using value_type        = std::pair<host_hash_t, assignment_t>;
+        //         using pointer           = value_type*;
+        //         using reference         = value_type&;
+
+        //         metadata_iterator(buckets_t const& buckets, buckets_md_t const& mmetadata, uint8_t type, std::size_t size); // get end iterator
+        //         metadata_iterator(mphf const& parent, buckets_t const& buckets, buckets_md_t const& metadata, uint8_t type); // get begin iterator
+        //         value_type operator*() const;
+        //         metadata_iterator const& operator++();
+        //         metadata_iterator operator++(int);
+
+        //     private:
+        //         buckets_t const& mbuckets;
+        //         buckets_md_t const& mmetadata;
+        //         uint8_t mtype;
+        //         std::size_t midx;
+        //         std::size_t bssum;
+        //         std::size_t bmidx;
+        //         cuckoo_opt_t bucket_options;
+        //         void update_bucket_index();
+
+        //         friend bool operator==(metadata_iterator const& a, metadata_iterator const& b) {
+        //             bool c1 = a.mtype == b.mtype;
+        //             // bool c2 = a.bmidx == b.bmidx;
+        //             // bool c3 = a.bssum == b.bssum;
+        //             bool c4 = a.midx == b.midx;
+        //             return c1 and c4;
+        //         };
+        //         friend bool operator!=(metadata_iterator const& a, metadata_iterator const& b) {return not (a == b);};
+
+        //         friend difference_type operator-(metadata_iterator const& a, metadata_iterator const& b) {
+        //             assert(a.mtype == b.mtype);
+        //             // This is a (very) ugly workaround for BuRR where iterators are required to be differentiable 
+        //             // even if the total number of elements is an explicit parameter in the constructor.
+        //             return a.bssum; // bssum is not directly used by end iterators, so the variable is reused to store the number of elements having this particular type
+        //         }
+        // };
+
+        // std::array<std::size_t, 3> count_hashes_by_type(buckets_t const& buckets, buckets_md_t const& metadata);
 };
 
 template <class Iterator>
@@ -175,6 +197,9 @@ mphf::mphf(options_t const& opts, Iterator start, Iterator stop, std::size_t max
             collect_bucket_metadata_cpu();
         }
         build_bucket_type_index(buckets, metadata);
+    }
+    if (options.check) {
+
     }
 }
 
