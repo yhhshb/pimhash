@@ -257,15 +257,36 @@ mphf::get_global_offset(uint64_t bucket_index) const
 }
 
 void 
-mphf::save(std::string const& path) const
+mphf::save(std::string const& path) // BuRR does not support visit
 {
-    // TODO because BuRR does not support visit
+    std::ofstream os(path);
+    io::saver saver(os);
+    options.visit(saver);
+    sizes.visit(saver);
+    squeeze_seeds.visit(saver);
+    io::basic_store(nbuckets, os);
+    io::basic_store(placement_seeds, os);
+    rs1.store(os);
+    rs2.store(os);
+    rs3.store(os);
 }
 
+mphf::mphf() {} // private default constructor for load function
+
 mphf&&
-load(std::string const& path)
+load(std::string const& path) // BuRR does not support visit
 {
-    // TODO because BuRR does not support visit
+    mphf hf;
+    std::ifstream is(path);
+    io::loader loader(is);
+    hf.options.visit(loader);
+    hf.sizes.visit(loader);
+    hf.squeeze_seeds.visit(loader);
+    io::basic_load(is, hf.nbuckets);
+    io::basic_load(is, hf.placement_seeds);
+    hf.rs1.load(is);
+    hf.rs2.load(is);
+    hf.rs3.load(is);
 }
 
 // std::array<std::size_t, 3>

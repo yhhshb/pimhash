@@ -41,7 +41,7 @@ int build_main(const argparse::ArgumentParser& parser)
     if (opts.verbose) std::cerr << "MPHF created\n";
 
     if (output_filename != "") {
-        io::store(hf, output_filename);
+        hf.save(output_filename);
         if (opts.verbose) std::cerr << "MPHF stored\n";
         hf = load(output_filename);
         if (opts.verbose) std::cerr << "MPHF reloaded\n";

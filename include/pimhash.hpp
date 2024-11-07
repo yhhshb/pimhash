@@ -48,7 +48,6 @@ class mphf
                       p1(0),
                       p2(0),
                       pim(false), 
-                      check(false),
                       verbose(0),
                       tmp_dir("")
                       {}
@@ -59,12 +58,14 @@ class mphf
                 double p1;
                 double p2;
                 bool pim;
-                bool check;
                 unsigned char verbose;
                 std::string tmp_dir;
 
                 template <class Visitor>
                 void visit(Visitor& visitor) const;
+
+                template <class Visitor>
+                void visit(Visitor& visitor);
         };
 
         template <class Iterator>
@@ -80,10 +81,10 @@ class mphf
         template <typename KeyType> 
         std::size_t operator()(KeyType const& key) const noexcept;
 
-        template <class Visitor> 
-        void visit(Visitor& visitor) const;
+        // template <class Visitor> 
+        // void visit(Visitor& visitor) const; not available since BuRR's code is not visitor-based
 
-        void save(std::string const& path) const;
+        void save(std::string const& path); // BuRR's save function is not const-qualified
         friend mphf&& load(std::string const& path);
     
     private:
@@ -104,6 +105,7 @@ class mphf
         ribbon_wrapper::ribbon_wrapper<2, uint8_t, retrieval_input_t::iterator> rs2;
         ribbon_wrapper::ribbon_wrapper<3, uint8_t, retrieval_input_t::iterator> rs3;
 
+        mphf();
         template <class Iterator> 
         void bucket_keys(Iterator start, Iterator const& stop, buckets_t& buckets, buckets_md_t& metadata, std::size_t available_memory, std::string const& tmp_dir) const;
         void print_bucket(buckets_t const& buckets, std::size_t start_idx, std::size_t stop_idx) const;
@@ -171,6 +173,8 @@ class mphf
         // std::array<std::size_t, 3> count_hashes_by_type(buckets_t const& buckets, buckets_md_t const& metadata);
 };
 
+mphf&& load(std::string const& path); // friend function
+
 template <class Iterator>
 mphf::mphf(options_t const& opts, Iterator start, Iterator stop, std::size_t max_memory, std::string temporary_directory)
     : options(opts), sizes(start, 0, 0), squeeze_seeds(start, 0, 0)
@@ -198,9 +202,6 @@ mphf::mphf(options_t const& opts, Iterator start, Iterator stop, std::size_t max
         }
         build_bucket_type_index(buckets, metadata);
     }
-    if (options.check) {
-
-    }
 }
 
 template <typename KeyType> 
@@ -215,18 +216,6 @@ mphf::operator()(KeyType const& key) const noexcept
     auto local_offset = get_local_offset(key_class, bucket_seed);
     auto global_offset = get_global_offset(bucket_index);
     return local_offset + global_offset;
-}
-
-template <class Visitor> 
-void 
-mphf::visit(Visitor& visitor) const
-{
-    visitor.visit(options);
-    visitor.visit(nbuckets);
-    visitor.visit(sizes);
-    visitor.visit(squeeze_seeds);
-    visitor.visit(placement_seeds);
-    // TODO
 }
 
 template <class Iterator> 
@@ -275,21 +264,6 @@ mphf::bucket_keys(Iterator start, Iterator const& stop, buckets_t& buckets, buck
     if (options.verbose) std::cerr << "[mphf] bucketing done\n";
 }
 
-mphf&& load(std::string const& path);
-
-template <class Visitor>
-void mphf::options_t::visit(Visitor& visitor) const
-{   
-    visitor.visit(number_of_keys);
-    visitor.visit(seed);
-    visitor.visit(bucket_size);
-    visitor.visit(load_factor);
-    visitor.visit(p1);
-    visitor.visit(p2);
-    visitor.visit(pim);
-    visitor.visit(verbose);
-} 
-
 // -------------------------------------------------------------------------
 
 template <typename PIMHash, typename IDXHash>
@@ -331,6 +305,44 @@ static inline long double get_hash_collision_probability(uint64_t n)
     long double collision_prob = 1 - std::exp(exponent);
     return collision_prob;
 }
+
+template <class Visitor>
+void mphf::options_t::visit(Visitor& visitor) const
+{   
+    visitor.visit(number_of_keys);
+    visitor.visit(seed);
+    visitor.visit(bucket_size);
+    visitor.visit(load_factor);
+    visitor.visit(p1);
+    visitor.visit(p2);
+    visitor.visit(pim);
+    visitor.visit(verbose);
+}
+
+template <class Visitor>
+void mphf::options_t::visit(Visitor& visitor)
+{   
+    visitor.visit(number_of_keys);
+    visitor.visit(seed);
+    visitor.visit(bucket_size);
+    visitor.visit(load_factor);
+    visitor.visit(p1);
+    visitor.visit(p2);
+    visitor.visit(pim);
+    visitor.visit(verbose);
+} 
+
+// template <class Visitor> 
+// void 
+// mphf::visit(Visitor& visitor) const
+// {
+//     visitor.visit(options);
+//     visitor.visit(nbuckets);
+//     visitor.visit(sizes);
+//     visitor.visit(squeeze_seeds);
+//     visitor.visit(placement_seeds);
+//     // TODO
+// }
 
 } // namespace pimhash
 
