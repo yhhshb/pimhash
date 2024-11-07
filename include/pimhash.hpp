@@ -101,6 +101,7 @@ class mphf
         sizes_vector_t sizes;
         squeeze_seeds_vector_t squeeze_seeds;
         placement_seeds_vector_t placement_seeds;
+        sizes_vector_t remap_free;
         ribbon_wrapper::ribbon_wrapper<1, uint8_t, retrieval_input_t::iterator> rs1;
         ribbon_wrapper::ribbon_wrapper<2, uint8_t, retrieval_input_t::iterator> rs2;
         ribbon_wrapper::ribbon_wrapper<3, uint8_t, retrieval_input_t::iterator> rs3;
@@ -130,7 +131,7 @@ mphf load(std::string const& path); // friend function
 
 template <class Iterator>
 mphf::mphf(options_t const& opts, Iterator start, Iterator stop, std::size_t max_memory, std::string temporary_directory)
-    : options(opts), sizes(start, 0, 0), squeeze_seeds(start, 0, 0)
+    : options(opts), nbuckets(0), sizes(start, 0, 0), squeeze_seeds(start, 0, 0), remap_free(start, 0, 0)
 {
     if (options.p1 + options.p2 > 1) throw std::logic_error("The sum of the class probabilities is > 1");
     if (options.load_factor > 1) throw std::logic_error("Load factor must be <= 1\n");
@@ -172,8 +173,8 @@ mphf::operator()(KeyType const& key) const noexcept
     auto local_offset = get_local_offset(hval, key_class, squeeze_seed, bucket_seed, cuckoo_options.cuckoo_size);
 
     auto phf_result = local_offset + global_offset;
-    auto result = phf_result - 0; // TODO correct using elias-fano sequence
-    return result;
+    if (phf_result < options.number_of_keys) return phf_result;
+    else return placement_seeds.at(phf_result - options.number_of_keys);
 }
 
 template <class Iterator> 
