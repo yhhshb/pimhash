@@ -19,7 +19,7 @@ int build_main(const argparse::ArgumentParser& parser)
     opts.load_factor = parser.get<double>("--load-factor");
     opts.p1 = parser.get<double>("--p1");
     opts.p2 = parser.get<double>("--p2");
-    opts.verbose = parser.get<unsigned char>("--verbose");
+    opts.verbose = parser.get<std::size_t>("--verbose");
 
     std::size_t max_memory = parser.get<std::size_t>("--max-ram");
     std::string temporary_directory = parser.get<std::string>("--tmp-dir");
@@ -48,8 +48,8 @@ int build_main(const argparse::ArgumentParser& parser)
     }
 
     if (check) {
-        std::cerr << "Checking is disabled for now since the MPHF isn't fully functional\n";
-        if (false) {
+        // std::cerr << "Checking is disabled for now since the MPHF isn't fully functional\n";
+        // if (false) {
             if (opts.verbose) std::cerr << "[Check] checking perfection and minimality of the function\n";
             std::size_t set_bit_count = 0;
             bit::vector<uint64_t> population(opts.number_of_keys);
@@ -61,7 +61,7 @@ int build_main(const argparse::ArgumentParser& parser)
             }
             if (set_bit_count != population.size()) throw std::runtime_error("[Check] the MPHF is not minimal");
             std::cerr << "[Check] MPHF OK\n";
-        }
+        // }
     }
     return 0;
 }
@@ -112,8 +112,8 @@ argparse::ArgumentParser get_parser_build()
         .default_value(false);
     parser.add_argument("-v", "--verbose")
         .help("increase output verbosity")
-        .scan<'d', unsigned char>()
-        .default_value(static_cast<unsigned char>(0));
+        .scan<'u', std::size_t>()
+        .default_value(static_cast<std::size_t>(0));
     return parser;
 }
 

@@ -31,8 +31,8 @@ namespace pimhash {
 template <typename T>
 static inline long double get_hash_collision_probability(uint64_t n);
 
-template <typename PIMHash, typename IDXHash>
-inline PIMHash hash2hash(IDXHash input);
+// template <typename PIMHash, typename IDXHash>
+// inline PIMHash hash2hash(IDXHash input);
 
 class mphf
 {
@@ -48,8 +48,8 @@ class mphf
                       p1(0),
                       p2(0),
                       pim(false), 
-                      verbose(0),
-                      tmp_dir("")
+                      verbose(0)
+                    //   tmp_dir("")
                       {}
                 std::size_t number_of_keys;
                 uint64_t seed;
@@ -59,7 +59,7 @@ class mphf
                 double p2;
                 bool pim;
                 unsigned char verbose;
-                std::string tmp_dir;
+                // std::string tmp_dir;
 
                 template <class Visitor>
                 void visit(Visitor& visitor) const;
@@ -85,7 +85,7 @@ class mphf
         // void visit(Visitor& visitor) const; not available since BuRR's code is not visitor-based
 
         void save(std::string const& path); // BuRR's save function is not const-qualified
-        friend mphf&& load(std::string const& path);
+        friend mphf load(std::string const& path);
     
     private:
         using buckets_t = std::vector<host_hash_t>;
@@ -111,69 +111,22 @@ class mphf
         void print_bucket(buckets_t const& buckets, std::size_t start_idx, std::size_t stop_idx) const;
         void check_buckets(buckets_t& buckets, buckets_md_t const& metadata) const;
         cuckoo_opt_t get_light_cuckoo_options() const noexcept;
-        cuckoo_opt_t get_bucket_cuckoo_options(bucket_metadata_t const& metadata) const;
+        cuckoo_opt_t get_bucket_cuckoo_options(bucket_size_t const bucket_size) const;
         void cuckoo_hashing_cpu_debug(buckets_t& buckets, buckets_md_t& metadata);
         void collision_array_cpu_debug(buckets_t& buckets, buckets_md_t& metadata);
         void cuckoo_hashing_cpu(buckets_t& buckets, buckets_md_t& metadata);
         void cuckoo_hashing_pim(buckets_t& buckets, buckets_md_t& metadata);
         void collect_bucket_metadata_cpu();
         void collect_bucket_metadata_pim();
-        void build_bucket_type_index(buckets_t const& buckets, buckets_md_t& metadata);
+        void build_bucket_type_index(buckets_t const& buckets, buckets_md_t& metadata, std::string const& tmp_dir);
 
         bucket_seed_t get_bucket_seed(std::size_t bucket_index) const;
-        uint64_t get_local_offset(uint8_t key_class, uint32_t bucket_seed) const;
+        bucket_seed_t get_bucket_squeeze_seed(std::size_t bucket_index) const;
+        uint64_t get_local_offset(host_hash_t hval, uint8_t key_class, bucket_seed_t squeeze_seed, bucket_seed_t bucket_seed, bucket_size_t cuckoo_size) const;
         uint64_t get_global_offset(uint64_t bucket_index) const;
-
-        // ribbon_wrapper::ribbon_wrapper<1, uint8_t, metadata_iterator> rs1;
-        // ribbon_wrapper::ribbon_wrapper<2, uint8_t, metadata_iterator> rs2;
-        // ribbon_wrapper::ribbon_wrapper<3, uint8_t, metadata_iterator> rs3;
-
-        // class metadata_iterator
-        // {
-        //     public:
-        //         using iterator_category = std::forward_iterator_tag;
-        //         using difference_type   = std::ptrdiff_t;
-        //         using value_type        = std::pair<host_hash_t, assignment_t>;
-        //         using pointer           = value_type*;
-        //         using reference         = value_type&;
-
-        //         metadata_iterator(buckets_t const& buckets, buckets_md_t const& mmetadata, uint8_t type, std::size_t size); // get end iterator
-        //         metadata_iterator(mphf const& parent, buckets_t const& buckets, buckets_md_t const& metadata, uint8_t type); // get begin iterator
-        //         value_type operator*() const;
-        //         metadata_iterator const& operator++();
-        //         metadata_iterator operator++(int);
-
-        //     private:
-        //         buckets_t const& mbuckets;
-        //         buckets_md_t const& mmetadata;
-        //         uint8_t mtype;
-        //         std::size_t midx;
-        //         std::size_t bssum;
-        //         std::size_t bmidx;
-        //         cuckoo_opt_t bucket_options;
-        //         void update_bucket_index();
-
-        //         friend bool operator==(metadata_iterator const& a, metadata_iterator const& b) {
-        //             bool c1 = a.mtype == b.mtype;
-        //             // bool c2 = a.bmidx == b.bmidx;
-        //             // bool c3 = a.bssum == b.bssum;
-        //             bool c4 = a.midx == b.midx;
-        //             return c1 and c4;
-        //         };
-        //         friend bool operator!=(metadata_iterator const& a, metadata_iterator const& b) {return not (a == b);};
-
-        //         friend difference_type operator-(metadata_iterator const& a, metadata_iterator const& b) {
-        //             assert(a.mtype == b.mtype);
-        //             // This is a (very) ugly workaround for BuRR where iterators are required to be differentiable 
-        //             // even if the total number of elements is an explicit parameter in the constructor.
-        //             return a.bssum; // bssum is not directly used by end iterators, so the variable is reused to store the number of elements having this particular type
-        //         }
-        // };
-
-        // std::array<std::size_t, 3> count_hashes_by_type(buckets_t const& buckets, buckets_md_t const& metadata);
 };
 
-mphf&& load(std::string const& path); // friend function
+mphf load(std::string const& path); // friend function
 
 template <class Iterator>
 mphf::mphf(options_t const& opts, Iterator start, Iterator stop, std::size_t max_memory, std::string temporary_directory)
@@ -200,7 +153,7 @@ mphf::mphf(options_t const& opts, Iterator start, Iterator stop, std::size_t max
             // collision_array_cpu_debug(buckets, metadata);
             collect_bucket_metadata_cpu();
         }
-        build_bucket_type_index(buckets, metadata);
+        build_bucket_type_index(buckets, metadata, temporary_directory);
     }
 }
 
@@ -210,12 +163,17 @@ mphf::operator()(KeyType const& key) const noexcept
 {
     uint64_t hval = hash::hash64::hash(key, options.seed);
     auto bucket_index = hval % nbuckets;
-    auto bucket_seed = get_bucket_seed(bucket_index);
-    auto bucket_options = get_light_cuckoo_options();
-    auto key_class = get_key_class(hval, &bucket_options);
-    auto local_offset = get_local_offset(key_class, bucket_seed);
     auto global_offset = get_global_offset(bucket_index);
-    return local_offset + global_offset;
+
+    auto bucket_seed = get_bucket_seed(bucket_index);
+    auto squeeze_seed = get_bucket_squeeze_seed(bucket_index);
+    auto cuckoo_options = get_bucket_cuckoo_options(sizes.at(bucket_index));
+    auto key_class = get_key_class(hval, &cuckoo_options);
+    auto local_offset = get_local_offset(hval, key_class, squeeze_seed, bucket_seed, cuckoo_options.cuckoo_size);
+
+    auto phf_result = local_offset + global_offset;
+    auto result = phf_result - 0; // TODO correct using elias-fano sequence
+    return result;
 }
 
 template <class Iterator> 
@@ -264,19 +222,45 @@ mphf::bucket_keys(Iterator start, Iterator const& stop, buckets_t& buckets, buck
     if (options.verbose) std::cerr << "[mphf] bucketing done\n";
 }
 
+template <class Visitor>
+void mphf::options_t::visit(Visitor& visitor) const
+{   
+    visitor.visit(number_of_keys);
+    visitor.visit(seed);
+    visitor.visit(bucket_size);
+    visitor.visit(load_factor);
+    visitor.visit(p1);
+    visitor.visit(p2);
+    visitor.visit(pim);
+    visitor.visit(verbose);
+}
+
+template <class Visitor>
+void mphf::options_t::visit(Visitor& visitor)
+{   
+    visitor.visit(number_of_keys);
+    visitor.visit(seed);
+    visitor.visit(bucket_size);
+    visitor.visit(load_factor);
+    visitor.visit(p1);
+    visitor.visit(p2);
+    visitor.visit(pim);
+    visitor.visit(verbose);
+} 
+
 // -------------------------------------------------------------------------
 
-template <typename PIMHash, typename IDXHash>
-inline
-PIMHash 
-hash2hash(IDXHash input)
-{
-    static_assert(sizeof(PIMHash) <= sizeof(IDXHash));
-    PIMHash val;
-    void* buf = reinterpret_cast<void*>(&input);
-    memcpy(&val, buf, sizeof(val));
-    return val;
-}
+// template <typename PIMHash, typename IDXHash>
+// inline
+// PIMHash 
+// hash2hash(IDXHash input)
+// {
+//     static_assert(sizeof(PIMHash) <= sizeof(IDXHash));
+//     PIMHash val;
+//     void* buf = reinterpret_cast<void*>(&input);
+//     memcpy(&val, buf, sizeof(val));
+//     return val;
+// }
 
 template <typename T>
 static inline long double get_hash_collision_probability(uint64_t n)
@@ -306,44 +290,56 @@ static inline long double get_hash_collision_probability(uint64_t n)
     return collision_prob;
 }
 
-template <class Visitor>
-void mphf::options_t::visit(Visitor& visitor) const
-{   
-    visitor.visit(number_of_keys);
-    visitor.visit(seed);
-    visitor.visit(bucket_size);
-    visitor.visit(load_factor);
-    visitor.visit(p1);
-    visitor.visit(p2);
-    visitor.visit(pim);
-    visitor.visit(verbose);
-}
-
-template <class Visitor>
-void mphf::options_t::visit(Visitor& visitor)
-{   
-    visitor.visit(number_of_keys);
-    visitor.visit(seed);
-    visitor.visit(bucket_size);
-    visitor.visit(load_factor);
-    visitor.visit(p1);
-    visitor.visit(p2);
-    visitor.visit(pim);
-    visitor.visit(verbose);
-} 
-
-// template <class Visitor> 
-// void 
-// mphf::visit(Visitor& visitor) const
-// {
-//     visitor.visit(options);
-//     visitor.visit(nbuckets);
-//     visitor.visit(sizes);
-//     visitor.visit(squeeze_seeds);
-//     visitor.visit(placement_seeds);
-//     // TODO
-// }
-
 } // namespace pimhash
 
 #endif // PIMHAS_HPP
+
+/*
+ribbon_wrapper::ribbon_wrapper<1, uint8_t, metadata_iterator> rs1;
+ribbon_wrapper::ribbon_wrapper<2, uint8_t, metadata_iterator> rs2;
+ribbon_wrapper::ribbon_wrapper<3, uint8_t, metadata_iterator> rs3;
+
+class metadata_iterator
+{
+    public:
+        using iterator_category = std::forward_iterator_tag;
+        using difference_type   = std::ptrdiff_t;
+        using value_type        = std::pair<host_hash_t, assignment_t>;
+        using pointer           = value_type*;
+        using reference         = value_type&;
+
+        metadata_iterator(buckets_t const& buckets, buckets_md_t const& mmetadata, uint8_t type, std::size_t size); // get end iterator
+        metadata_iterator(mphf const& parent, buckets_t const& buckets, buckets_md_t const& metadata, uint8_t type); // get begin iterator
+        value_type operator*() const;
+        metadata_iterator const& operator++();
+        metadata_iterator operator++(int);
+
+    private:
+        buckets_t const& mbuckets;
+        buckets_md_t const& mmetadata;
+        uint8_t mtype;
+        std::size_t midx;
+        std::size_t bssum;
+        std::size_t bmidx;
+        cuckoo_opt_t bucket_options;
+        void update_bucket_index();
+
+        friend bool operator==(metadata_iterator const& a, metadata_iterator const& b) {
+            bool c1 = a.mtype == b.mtype;
+            // bool c2 = a.bmidx == b.bmidx;
+            // bool c3 = a.bssum == b.bssum;
+            bool c4 = a.midx == b.midx;
+            return c1 and c4;
+        };
+        friend bool operator!=(metadata_iterator const& a, metadata_iterator const& b) {return not (a == b);};
+
+        friend difference_type operator-(metadata_iterator const& a, metadata_iterator const& b) {
+            assert(a.mtype == b.mtype);
+            // This is a (very) ugly workaround for BuRR where iterators are required to be differentiable 
+            // even if the total number of elements is an explicit parameter in the constructor.
+            return a.bssum; // bssum is not directly used by end iterators, so the variable is reused to store the number of elements having this particular type
+        }
+};
+
+std::array<std::size_t, 3> count_hashes_by_type(buckets_t const& buckets, buckets_md_t const& metadata);
+*/

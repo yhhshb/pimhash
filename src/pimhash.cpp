@@ -54,10 +54,10 @@ mphf::get_light_cuckoo_options() const noexcept
 }
 
 cuckoo_opt_t 
-mphf::get_bucket_cuckoo_options(bucket_metadata_t const& metadata) const
+mphf::get_bucket_cuckoo_options(bucket_size_t const bucket_size) const
 {
     cuckoo_opt_t r = get_light_cuckoo_options();
-    auto c = static_cast<std::size_t>(static_cast<double>(metadata.bucket_size) / options.load_factor);
+    auto c = static_cast<std::size_t>(static_cast<double>(bucket_size) / options.load_factor);
     if (c > std::numeric_limits<bucket_size_t>::max()) throw std::overflow_error("Cuckoo size greater than maximum representable value");
     r.cuckoo_size = c;
     return r;
@@ -73,7 +73,7 @@ mphf::cuckoo_hashing_cpu_debug(buckets_t& buckets, buckets_md_t& metadata)
         if (metadata.at(i).assignments == nullptr) {
             metadata[i].assignments = (assignment_t*)calloc(metadata.at(i).bucket_size, sizeof(assignment_t)); // FLAG: ASSIGNMENTS_MALLOC
         }
-        int err = try_building_cuckoo_table(&buckets.at(bucket_start), &metadata.at(i), get_bucket_cuckoo_options(metadata.at(i)), uint8_t(options.verbose));
+        int err = try_building_cuckoo_table(&buckets.at(bucket_start), &metadata.at(i), get_bucket_cuckoo_options(metadata.at(i).bucket_size), uint8_t(options.verbose));
         bucket_start += metadata.at(i).bucket_size;
         if (err) throw std::runtime_error("[Cuckoo CPU (Debug)] One of the DPU threads failed with error code = " + std::to_string(err) + " (bucket " + std::to_string(i) + ")");
     }
@@ -127,7 +127,7 @@ mphf::cuckoo_hashing_cpu(buckets_t& buckets, buckets_md_t& metadata)
         }
         // std::cerr << "[DEBUG] " << bucket_start << " " << metadata.at(i).bucket_size << "\n";
 #ifndef NDEBUG
-        exits.push_back(pool.submit(try_building_cuckoo_table, &buckets.at(bucket_start), &metadata.at(i), get_bucket_cuckoo_options(metadata.at(i)), uint8_t(options.verbose)));
+        exits.push_back(pool.submit(try_building_cuckoo_table, &buckets.at(bucket_start), &metadata.at(i), get_bucket_cuckoo_options(metadata.at(i).bucket_size), uint8_t(options.verbose)));
 #else
         pool.push_task(try_building_cuckoo_table, &buckets.at(bucket_start), &metadata.at(i), uint8_t(options.verbose));
 #endif
@@ -145,10 +145,7 @@ mphf::cuckoo_hashing_cpu(buckets_t& buckets, buckets_md_t& metadata)
 }
 
 void 
-mphf::collect_bucket_metadata_cpu()
-{
-    return; /* When using the CPU everything is shared in-place -> nothing to do */
-}
+mphf::collect_bucket_metadata_cpu() {} /* When using the CPU everything is shared in-place -> nothing to do */
 
 void 
 mphf::cuckoo_hashing_pim(buckets_t& buckets, buckets_md_t& metadata)
@@ -163,7 +160,7 @@ mphf::collect_bucket_metadata_pim()
 }
 
 void 
-mphf::build_bucket_type_index(buckets_t const& buckets, buckets_md_t& metadata)
+mphf::build_bucket_type_index(buckets_t const& buckets, buckets_md_t& metadata, std::string const& tmp_dir)
 {
     using namespace iterators;
     assert(metadata.size() == nbuckets);
@@ -187,24 +184,25 @@ mphf::build_bucket_type_index(buckets_t const& buckets, buckets_md_t& metadata)
         );
     }
     { // build retrieval data-structures
-        emem::external_memory_vector<hash_assignment_pair_t, false> b1(4000000, options.tmp_dir, get_random_name("BuRR_2bits", 20));
-        emem::external_memory_vector<hash_assignment_pair_t, false> b2(4000000, options.tmp_dir, get_random_name("BuRR_4bits", 20));
-        emem::external_memory_vector<hash_assignment_pair_t, false> b3(4000000, options.tmp_dir, get_random_name("BuRR_8bits", 20));
+        emem::external_memory_vector<hash_assignment_pair_t, false> b1(4000000, tmp_dir, get_random_name("BuRR_2bits_", 20));
+        emem::external_memory_vector<hash_assignment_pair_t, false> b2(4000000, tmp_dir, get_random_name("BuRR_4bits_", 20));
+        emem::external_memory_vector<hash_assignment_pair_t, false> b3(4000000, tmp_dir, get_random_name("BuRR_8bits_", 20));
         const auto probs = get_light_cuckoo_options();
         std::size_t bucket_offset = 0; // cumulative index
         for (auto meta : metadata) {
             for (std::size_t i = 0; i < meta.bucket_size; ++i) {
                 auto hval = buckets.at(bucket_offset + i);
                 auto type = get_key_class(get_squeezed_hash(hval, meta.squeeze_seed), &probs);
+                auto mask = ((static_cast<std::size_t>(1) << type) - 1); // 
                 switch(type) {
                     case 1: 
-                        b1.push_back(std::make_pair(hval, meta.assignments[i]));
+                        b1.push_back(std::make_pair(hval, meta.assignments[i] & mask));
                         break;
                     case 2: 
-                        b2.push_back(std::make_pair(hval, meta.assignments[i]));
+                        b2.push_back(std::make_pair(hval, meta.assignments[i] & mask));
                         break;
                     case 3: 
-                        b3.push_back(std::make_pair(hval, meta.assignments[i]));
+                        b3.push_back(std::make_pair(hval, meta.assignments[i] & mask));
                         break;
                     default:
                         throw std::runtime_error("[build_bucket_type_index] Unrecognized hash type");
@@ -243,11 +241,36 @@ mphf::get_bucket_seed(std::size_t bucket_index) const
     return placement_seeds.at(bucket_index);
 }
 
+bucket_seed_t 
+mphf::get_bucket_squeeze_seed(std::size_t bucket_index) const
+{
+    auto r = squeeze_seeds.at(bucket_index);
+    assert(r < std::numeric_limits<bucket_seed_t>::max());
+    return r;
+}
+
 uint64_t 
-mphf::get_local_offset(uint8_t key_class, uint32_t bucket_seed) const
+mphf::get_local_offset(host_hash_t hval, uint8_t key_class, bucket_seed_t squeeze_seed, bucket_seed_t bucket_seed, bucket_size_t cuckoo_size) const
 {
     // compute cuckoo placement
-    // auto bucket_size = 
+    auto squeezed_hash = get_squeezed_hash(hval, squeeze_seed);
+    assignment_t hash_function_idx;
+    switch(key_class) {
+        case 1: 
+            hash_function_idx = rs1.retrieve(hval);
+            break;
+        case 2: 
+            hash_function_idx = rs2.retrieve(hval);
+            break;
+        case 3: 
+            hash_function_idx = rs3.retrieve(hval);
+            break;
+        default:
+            throw std::runtime_error("[get_local_offset] Unrecognized hash type");
+    }
+    auto dpu_hash = pengyhash32(&squeezed_hash, sizeof(dpu_hash_t), bucket_seed + hash_function_idx); 
+    auto idx = ((uint64_t)dpu_hash * cuckoo_size) >> 32;
+    return idx;
 }
 
 uint64_t 
@@ -273,7 +296,7 @@ mphf::save(std::string const& path) // BuRR does not support visit
 
 mphf::mphf() {} // private default constructor for load function
 
-mphf&&
+mphf
 load(std::string const& path) // BuRR does not support visit
 {
     mphf hf;
@@ -287,6 +310,7 @@ load(std::string const& path) // BuRR does not support visit
     hf.rs1.load(is);
     hf.rs2.load(is);
     hf.rs3.load(is);
+    return hf;
 }
 
 // std::array<std::size_t, 3>

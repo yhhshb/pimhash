@@ -55,7 +55,7 @@ uint8_t get_key_class(dpu_hash_t val, cuckoo_opt_t const * const probs) {
     else return 3;
 }
 
-uint8_t get_key_mask(dpu_hash_t val, cuckoo_opt_t const * const probs) {
+uint8_t get_key_mask(dpu_hash_t val, cuckoo_opt_t const * const probs) { /* only for optimization purposes, use get_key_class + shifts outside of DPUs */
     /* OPTIMIZATION: pre-calculate keys types? */
     dpu_hash_t hval = pengyhash32(&val, sizeof(val), UINT32_MAX); /*assignemnt seed is fixed*/
     if (hval < probs->p1_thr) return 0x01;
