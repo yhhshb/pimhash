@@ -21,24 +21,15 @@ int build_main(const argparse::ArgumentParser& parser)
     opts.p2 = parser.get<double>("--p2");
     opts.verbose = parser.get<std::size_t>("--verbose");
 
+    std::size_t threads = parser.get<std::size_t>("--threads");
     std::size_t max_memory = parser.get<std::size_t>("--max-ram");
     std::string temporary_directory = parser.get<std::string>("--tmp-dir");
     bool check = parser.get<bool>("--check");
     std::string output_filename = parser.get<std::string>("-o");
-    if (opts.verbose) std::cerr << "Arguments parsed\n";
+    if (opts.verbose > 3) std::cerr << "Arguments parsed\n";
 
-    if (check) { // check counting iterator
-        if (opts.verbose) std::cerr << "[Check] checking counting iterator\n";
-        std::size_t tmp_size = 1000;
-        std::vector<std::size_t> tmp(counting_iterator<std::size_t>(0), counting_iterator<std::size_t>(tmp_size));
-        std::sort(tmp.begin(), tmp.end());
-        auto it = std::adjacent_find(tmp.begin(), tmp.end());
-        if (it != tmp.end() || tmp.front() != 0 || tmp.back() != tmp_size - 1) throw std::runtime_error("counting iterator error\n");
-        if (opts.verbose) std::cerr << "[Check] counting iterator OK\n";
-    }
-
-    pimhash::mphf hf(opts, counting_iterator<std::size_t>(0), counting_iterator(opts.number_of_keys), max_memory, temporary_directory);
-    if (opts.verbose) std::cerr << "MPHF created\n";
+    pimhash::mphf hf(opts, counting_iterator<std::size_t>(0), counting_iterator(opts.number_of_keys), threads, max_memory, temporary_directory);
+    if (opts.verbose > 1) std::cerr << "MPHF created\n";
 
     if (output_filename != "") {
         hf.save(output_filename);
@@ -48,20 +39,17 @@ int build_main(const argparse::ArgumentParser& parser)
     }
 
     if (check) {
-        // std::cerr << "Checking is disabled for now since the MPHF isn't fully functional\n";
-        // if (false) {
-            if (opts.verbose) std::cerr << "[Check] checking perfection and minimality of the function\n";
-            std::size_t set_bit_count = 0;
-            bit::vector<uint64_t> population(opts.number_of_keys);
-            for(std::size_t i = 0; i < opts.number_of_keys; ++i) {
-                auto idx = hf(i);
-                if (population.at(idx)) throw std::runtime_error("[Check] collision");
-                population.set(idx);
-                ++set_bit_count;
-            }
-            if (set_bit_count != population.size()) throw std::runtime_error("[Check] the MPHF is not minimal");
-            std::cerr << "[Check] MPHF OK\n";
-        // }
+        if (opts.verbose) std::cerr << "[Check] checking perfection and minimality of the function\n";
+        std::size_t set_bit_count = 0;
+        bit::vector<uint64_t> population(opts.number_of_keys);
+        for(std::size_t i = 0; i < opts.number_of_keys; ++i) {
+            auto idx = hf(i);
+            if (population.at(idx)) throw std::runtime_error("[Check] collision");
+            population.set(idx);
+            ++set_bit_count;
+        }
+        if (set_bit_count != population.size()) throw std::runtime_error("[Check] the MPHF is not minimal");
+        std::cerr << "[Check] MPHF OK\n";
     }
     return 0;
 }
@@ -102,9 +90,13 @@ argparse::ArgumentParser get_parser_build()
     parser.add_argument("-d", "--tmp-dir")
         .help("temporary directory")
         .default_value(std::string("."));
+    parser.add_argument("-t", "--threads")
+        .help("number of threads [1]")
+        .scan<'u', std::size_t>()
+        .default_value(std::size_t(1));
     parser.add_argument("-m", "--max-ram")
         .help("RAM limit (MB)")
-        .scan<'d', std::size_t>()
+        .scan<'u', std::size_t>()
         .default_value(std::size_t(1000));
     parser.add_argument("-C", "--check")
         .help("check MPHF correctness")
@@ -117,5 +109,14 @@ argparse::ArgumentParser get_parser_build()
     return parser;
 }
 
+// if (check) { // check counting iterator
+//     if (opts.verbose) std::cerr << "[Check] checking counting iterator\n";
+//     std::size_t tmp_size = 1000;
+//     std::vector<std::size_t> tmp(counting_iterator<std::size_t>(0), counting_iterator<std::size_t>(tmp_size));
+//     std::sort(tmp.begin(), tmp.end());
+//     auto it = std::adjacent_find(tmp.begin(), tmp.end());
+//     if (it != tmp.end() || tmp.front() != 0 || tmp.back() != tmp_size - 1) throw std::runtime_error("counting iterator error\n");
+//     if (opts.verbose) std::cerr << "[Check] counting iterator OK\n";
+    // }
 
 } // namespace pimhash

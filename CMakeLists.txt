@@ -29,7 +29,7 @@ if (UNIX)
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -pthread")
   if (${CMAKE_BUILD_TYPE} STREQUAL "Debug")
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -ggdb")
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-unused-parameter")
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-unused-parameter -Wno-maybe-uninitialized")
   endif()
   if (PIMHASH_USE_SANITIZERS)
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fsanitize=address -fno-omit-frame-pointer")
@@ -68,7 +68,9 @@ set(PIMHASH_SOURCES
 
 add_subdirectory(bundled/BuRR)
 add_executable(pimhash src/main.cpp ${PIMHASH_SOURCES})
+add_executable(burr_test tests/test_burr.cpp ${PIMHASH_SOURCES})
 target_link_libraries(pimhash PRIVATE biolib::biolib argparse BuRR)
+target_link_libraries(burr_test PRIVATE biolib::biolib argparse BuRR)
 
 # add_executable(std_hash_table benchmarks/202307xx_delivrable/std_hash_table.cpp)
 # target_link_libraries(std_hash_table)

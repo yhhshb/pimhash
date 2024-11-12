@@ -67,7 +67,7 @@ void
 mphf::cuckoo_hashing_cpu_debug(buckets_t& buckets, buckets_md_t& metadata)
 {
     std::cerr << "WARNING: Using CPU debug construction (slow)\n"; 
-    if (options.verbose) std::cerr << "[mphf] cuckoo hashing on CPU\n";
+    if (options.verbose > 1) std::cerr << "[mphf] cuckoo hashing on CPU\n";
     std::size_t bucket_start = 0;
     for (std::size_t i = 0; i < metadata.size(); ++i) {
         if (metadata.at(i).assignments == nullptr) {
@@ -77,14 +77,14 @@ mphf::cuckoo_hashing_cpu_debug(buckets_t& buckets, buckets_md_t& metadata)
         bucket_start += metadata.at(i).bucket_size;
         if (err) throw std::runtime_error("[Cuckoo CPU (Debug)] One of the DPU threads failed with error code = " + std::to_string(err) + " (bucket " + std::to_string(i) + ")");
     }
-    if (options.verbose) std::cerr << "[mphf] cuckoo hashing done\n";
+    if (options.verbose > 0) std::cerr << "[mphf] cuckoo hashing done\n";
 }
 
 void 
 mphf::collision_array_cpu_debug(buckets_t& buckets, buckets_md_t& metadata)
 { // generate histogram to see the distribution of seeds when inserting into a simple binary array
     std::cerr << "WARNING: Using exploratory analysis right now\n"; 
-    if (options.verbose) std::cerr << "[mphf] try placing keys into binary vector\n";
+    if (options.verbose > 1) std::cerr << "[mphf] try placing keys into binary vector\n";
     std::size_t bucket_start = 0, size_sum = 0;
     std::vector<pilot_t> pilots;
     std::unordered_map<std::size_t, std::size_t> histogram;
@@ -103,7 +103,7 @@ mphf::collision_array_cpu_debug(buckets_t& buckets, buckets_md_t& metadata)
         }
         bucket_start += metadata.at(i).bucket_size;
     }
-    if (options.verbose) std::cerr << "[mphf] collision array done\n";
+    if (options.verbose > 0) std::cerr << "[mphf] collision array done\n";
     std::size_t total_elements = 0;
     for (auto p : histogram) {
         total_elements += p.second;
@@ -113,10 +113,9 @@ mphf::collision_array_cpu_debug(buckets_t& buckets, buckets_md_t& metadata)
 }
 
 void 
-mphf::cuckoo_hashing_cpu(buckets_t& buckets, buckets_md_t& metadata)
+mphf::cuckoo_hashing_cpu(buckets_t& buckets, buckets_md_t& metadata, std::size_t nthreads)
 {
-    if (options.verbose) std::cerr << "[mphf] cuckoo hashing on CPU, hardware concurrency = " << std::thread::hardware_concurrency() << "\n";
-    BS::thread_pool pool;
+    BS::thread_pool pool(nthreads);
     std::size_t bucket_start = 0;
 #ifndef NDEBUG
     std::vector<std::future<int>> exits;
@@ -141,7 +140,7 @@ mphf::cuckoo_hashing_cpu(buckets_t& buckets, buckets_md_t& metadata)
 #else
     pool.wait_for_tasks();
 #endif
-    if (options.verbose) std::cerr << "[mphf] cuckoo hashing done\n";
+    if (options.verbose > 0) std::cerr << "[mphf] cuckoo hashing done\n";
 }
 
 void 
@@ -193,16 +192,16 @@ mphf::build_bucket_type_index(buckets_t const& buckets, buckets_md_t& metadata, 
             for (std::size_t i = 0; i < meta.bucket_size; ++i) {
                 auto hval = buckets.at(bucket_offset + i);
                 auto type = get_key_class(get_squeezed_hash(hval, meta.squeeze_seed), &probs);
-                auto mask = ((static_cast<std::size_t>(1) << type) - 1); // 
+                // auto mask = ((static_cast<std::size_t>(1) << type) - 1); // 
                 switch(type) {
                     case 1: 
-                        b1.push_back(std::make_pair(hval, meta.assignments[i] & mask));
+                        b1.push_back(std::make_pair(hval, meta.assignments[i] & 0x01));
                         break;
                     case 2: 
-                        b2.push_back(std::make_pair(hval, meta.assignments[i] & mask));
+                        b2.push_back(std::make_pair(hval, meta.assignments[i] & 0x03));
                         break;
                     case 3: 
-                        b3.push_back(std::make_pair(hval, meta.assignments[i] & mask));
+                        b3.push_back(std::make_pair(hval, meta.assignments[i] & 0x07));
                         break;
                     default:
                         throw std::runtime_error("[build_bucket_type_index] Unrecognized hash type");
@@ -210,7 +209,7 @@ mphf::build_bucket_type_index(buckets_t const& buckets, buckets_md_t& metadata, 
             }
             bucket_offset += meta.bucket_size;
         }
-        retrieval_input_t input;
+        retrieval_input_t input; // IMPROVE Loading BuRR inputs into memory because BuRR does not support streaming
         input.clear();
         input.insert(input.end(), b1.cbegin(), b1.cend());
         rs1.build(input.begin(), input.end(), input.size());
@@ -220,6 +219,15 @@ mphf::build_bucket_type_index(buckets_t const& buckets, buckets_md_t& metadata, 
         input.clear();
         input.insert(input.end(), b3.cbegin(), b3.cend());
         rs3.build(input.begin(), input.end(), input.size());
+        for (auto itr = b1.cbegin(); itr != b1.cend(); ++itr) {
+            assert((*itr).second == rs1.retrieve((*itr).first));
+        }
+        for (auto itr = b2.cbegin(); itr != b2.cend(); ++itr) {
+            assert((*itr).second == rs2.retrieve((*itr).first));
+        }
+        for (auto itr = b3.cbegin(); itr != b3.cend(); ++itr) {
+            assert((*itr).second == rs3.retrieve((*itr).first));
+        }
     }
     // metadata_iterator itr1_begin(*this, buckets, metadata, 1);
     // metadata_iterator itr1_end(buckets, metadata, 1);
@@ -244,7 +252,7 @@ mphf::get_bucket_seed(std::size_t bucket_index) const
 bucket_seed_t 
 mphf::get_bucket_squeeze_seed(std::size_t bucket_index) const
 {
-    auto r = squeeze_seeds.at(bucket_index);
+    auto r = squeeze_seeds.diff_at(bucket_index);
     assert(r < std::numeric_limits<bucket_seed_t>::max());
     return r;
 }
@@ -276,7 +284,8 @@ mphf::get_local_offset(host_hash_t hval, uint8_t key_class, bucket_seed_t squeez
 uint64_t 
 mphf::get_global_offset(uint64_t bucket_index) const
 {
-    return sizes.diff_at(bucket_index);
+    if (bucket_index != 0) return sizes.at(bucket_index - 1); // not diff_at since we want the cumulative sum
+    return 0;
 }
 
 void 
