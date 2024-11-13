@@ -9,12 +9,9 @@ extern "C" {
 #include <cstddef>
 #include <cstdint>
 #include <vector>
-#include <array>
 #include <string>
-#include <cstring>
-#include <iterator>
 #include <iostream>
-#include <cmath>
+#include <format>
 #include <cassert>
 
 #include <elias_fano.hpp>
@@ -66,10 +63,22 @@ class mphf
 
                 template <class Visitor>
                 void visit(Visitor& visitor);
+
+                friend bool operator==(options_t const& a, options_t const& b) {
+                    return 
+                        a.number_of_keys == b.number_of_keys and
+                        a.seed == b.seed and
+                        a.bucket_size == b.bucket_size and
+                        a.load_factor == b.load_factor and
+                        a.p1 == b.p1 and
+                        a.p2 == b.p2;
+                }
+                friend bool operator!=(options_t const& a, options_t const& b) {return not (a==b);}
         };
 
         template <class Iterator>
-        mphf(options_t const& opts, Iterator start, Iterator stop, std::size_t nthreads, std::size_t max_memory, std::string temporary_directory);
+        mphf(options_t const& opts, Iterator start, Iterator const& stop, const std::size_t nthreads, const std::size_t max_memory, std::string const& temporary_directory);
+
         mphf(mphf const&) = default;
         mphf(mphf &&) = default;
         mphf& operator=(mphf const&) = default;
@@ -114,40 +123,40 @@ class mphf
 
         mphf();
         template <class Iterator> 
-        void bucket_keys(Iterator start, Iterator const& stop, buckets_t& buckets, buckets_md_t& metadata, std::size_t available_memory, std::string const& tmp_dir) const;
-        void print_bucket(buckets_t const& buckets, std::size_t start_idx, std::size_t stop_idx) const;
-        void check_buckets(buckets_t& buckets, buckets_md_t const& metadata) const;
+        void bucket_keys(Iterator start, Iterator const& stop, buckets_t& buckets, buckets_md_t& metadata, const std::size_t available_memory, std::string const& tmp_dir) const;
         cuckoo_opt_t get_light_cuckoo_options() const noexcept;
-        cuckoo_opt_t get_bucket_cuckoo_options(bucket_size_t const bucket_size) const;
-        void cuckoo_hashing_cpu_debug(buckets_t& buckets, buckets_md_t& metadata);
-        void collision_array_cpu_debug(buckets_t& buckets, buckets_md_t& metadata);
+        cuckoo_opt_t get_bucket_cuckoo_options(const bucket_size_t bucket_size) const;
+        
         void cuckoo_hashing_cpu(buckets_t& buckets, buckets_md_t& metadata, std::size_t nthreads);
         void cuckoo_hashing_pim(buckets_t& buckets, buckets_md_t& metadata);
-        void collect_bucket_metadata_cpu();
+        void collect_bucket_metadata_cpu() const noexcept;
         void collect_bucket_metadata_pim();
         void build_bucket_type_index(buckets_t const& buckets, buckets_md_t& metadata, std::string const& tmp_dir);
 
-        bucket_seed_t get_bucket_seed(std::size_t bucket_index) const;
-        bucket_seed_t get_bucket_squeeze_seed(std::size_t bucket_index) const;
-        uint64_t get_local_offset(host_hash_t hval, uint8_t key_class, bucket_seed_t squeeze_seed, bucket_seed_t bucket_seed, bucket_size_t cuckoo_size) const;
-        uint64_t get_global_offset(uint64_t bucket_index) const;
+        bucket_seed_t get_bucket_seed(const std::size_t bucket_index) const;
+        bucket_seed_t get_bucket_squeeze_seed(const std::size_t bucket_index) const;
+        std::size_t get_local_offset(const std::size_t, const host_hash_t host_hash) const;
+        std::size_t get_global_offset(const std::size_t bucket_index) const;
+
+        // Debugging
+        void print_bucket(buckets_t const& buckets, const std::size_t start_idx, const std::size_t stop_idx) const;
+        void check_buckets(buckets_t& buckets, buckets_md_t const& metadata) const;
+        void cuckoo_hashing_cpu_debug(buckets_t& buckets, buckets_md_t& metadata);
+        void collision_array_cpu_debug(buckets_t& buckets, buckets_md_t& metadata);
+
+        // friend bool operator==(mphf const& a, mphf const& b); // not supported because of, guess what, BuRR
+        // friend bool operator!=(mphf const& a, mphf const& b) {return not (a == b);}
 };
 
 mphf load(std::string const& path); // friend function
 
 template <class Iterator>
-mphf::mphf(options_t const& opts, Iterator start, Iterator stop, std::size_t nthreads, std::size_t max_memory, std::string temporary_directory)
+mphf::mphf(options_t const& opts, Iterator start, Iterator const& stop, const std::size_t nthreads, const std::size_t max_memory, std::string const& temporary_directory)
     : options(opts), nbuckets(0), sizes(start, 0, 0), squeeze_seeds(start, 0, 0), remap_free(start, 0, 0)
 {
     if (options.p1 + options.p2 > 1) throw std::logic_error("The sum of the class probabilities is > 1");
     if (options.load_factor > 1) throw std::logic_error("Load factor must be <= 1\n");
     nbuckets = options.number_of_keys / options.bucket_size + ((options.number_of_keys % options.bucket_size) ? 1 : 0);
-    if (options.verbose > 0) {
-        std::cerr << "number of buckets = " << nbuckets 
-                  << ", bucket size = " << options.bucket_size
-                  << ", number of keys = " << options.number_of_keys
-                  << "\n";
-    }
     buckets_md_t metadata; // buckets and their metadata are kept separate because they have different lifespans
     {
         buckets_t buckets;
@@ -156,14 +165,12 @@ mphf::mphf(options_t const& opts, Iterator start, Iterator stop, std::size_t nth
 #ifndef NDEBUG
         check_buckets(buckets, metadata);
 #endif
-        if (options.pim) { // normal or PIM implementation
+        if (options.pim) {
             assert(false);
             // cuckoo_hashing_pim(buckets, metadata);
             // collect_bucket_metadata_pim();
-        } else {
-            // cuckoo_hashing_cpu_debug(buckets, metadata);
+        } else { 
             cuckoo_hashing_cpu(buckets, metadata, nthreads);
-            // collision_array_cpu_debug(buckets, metadata);
             collect_bucket_metadata_cpu();
         }
         build_bucket_type_index(buckets, metadata, temporary_directory);
@@ -196,7 +203,6 @@ mphf::mphf(options_t const& opts, Iterator start, Iterator stop, std::size_t nth
                 if (not bv.at(i)) holes.push_back(i);
             }
         }
-        std::cerr << "# of hashes outside codomain = " << outside_codomain.size() << ", # of holes = " << holes.size() << "\n";
         assert(outside_codomain.size() == holes.size());
         std::sort(outside_codomain.begin(), outside_codomain.end());
         // we need to do this complicated thing because values outside the mphf can have holes too, 
@@ -207,13 +213,11 @@ mphf::mphf(options_t const& opts, Iterator start, Iterator stop, std::size_t nth
         std::size_t hole_idx = 0;
         for (std::size_t outside = outside_codomain.front(); outside <= outside_codomain.back(); ++outside) { 
             if (outside == outside_codomain.at(out_idx)) {
-                // std::cerr << outside << " == " << outside_codomain.at(out_idx) << " | out_idx = " << out_idx << "\n";
                 cumulative_sum += holes.at(hole_idx);
                 ef_sequence.push_back(cumulative_sum);
                 ++hole_idx;
                 ++out_idx;
             } else {
-                // std::cerr << outside << " <? " << outside_codomain.at(out_idx) << " | out_idx = " << out_idx << "\n";
                 assert(outside < outside_codomain.at(out_idx));
                 ef_sequence.push_back(cumulative_sum);
             }
@@ -226,27 +230,12 @@ template <typename KeyType>
 std::size_t
 mphf::phf_output(KeyType const& key) const noexcept
 {
-    host_hash_t hval = hash::hash64::hash(key, options.seed);
-    auto bucket_index = hval % nbuckets;
-    auto global_offset = get_global_offset(bucket_index);
-
-    auto bucket_seed = get_bucket_seed(bucket_index);
-    auto squeeze_seed = get_bucket_squeeze_seed(bucket_index);
-    auto cuckoo_options = get_bucket_cuckoo_options(sizes.diff_at(bucket_index));
-    auto key_class = get_key_class(hval, &cuckoo_options);
-    auto local_offset = get_local_offset(hval, key_class, squeeze_seed, bucket_seed, cuckoo_options.cuckoo_size);
-
-    if (options.verbose > 1) {
-        std::cerr << "(key, bucket index, bucket seed, squeeze seed, bucket size, key_class, cuckoo table size) = ("
-                  << key << ", "
-                  << bucket_index << ", "
-                  << bucket_seed << ", "
-                  << squeeze_seed << ", "
-                  << static_cast<std::size_t>(key_class) << ", "
-                  << cuckoo_options.cuckoo_size << ")\n";
-        std::cerr << "global offset = " << global_offset << ", local offset = " << local_offset << "\n";
-    }
-    auto phf_result = local_offset + global_offset;
+    const host_hash_t hval = hash::hash64::hash(key, options.seed);
+    const auto bucket_index = hval % nbuckets;
+    const auto global_offset = get_global_offset(bucket_index);
+    const auto local_offset = get_local_offset(bucket_index, hval); 
+    const auto phf_result = local_offset + global_offset;
+    // std::cerr << std::format("{} + {} = {}\n", global_offset, local_offset, phf_result);
     return phf_result;
 }
 
@@ -270,11 +259,12 @@ template <class Iterator>
 void 
 mphf::bucket_keys(Iterator start, Iterator const& stop, buckets_t& buckets, buckets_md_t& metadata, std::size_t available_memory, std::string const& tmp_dir) const
 {
+    if (options.verbose > 0) std::cerr << "[MPHF] bucketing keys...";
     auto coll_prob_one_bucket = get_hash_collision_probability<dpu_hash_t>(options.bucket_size);
     auto coll_prob_buckets = 1 - std::pow(1.0 - coll_prob_one_bucket, nbuckets);
     if (options.verbose > 1) {
-        std::cerr << "[mphf] Hash collision probability of " << 8*sizeof(dpu_hash_t) << "-bit keys for " << options.bucket_size << " keys in buckets = " << coll_prob_one_bucket << "\n";
-        std::cerr << "[mphf] Probability of having at least one collision among " << nbuckets << " buckets: " << coll_prob_buckets << "\n";
+        std::cerr << "\tHash collision probability of " << 8*sizeof(dpu_hash_t) << "-bit keys for " << options.bucket_size << " keys in buckets = " << coll_prob_one_bucket << "\n";
+        std::cerr << "\tProbability of having at least one collision among " << nbuckets << " buckets: " << coll_prob_buckets << "\n";
     }
     // if (coll_prob_buckets > 0.01) throw std::runtime_error("Collison probability too large to have a successful construction");
     metadata.resize(nbuckets, {0, 0, 0, nullptr});
@@ -284,7 +274,7 @@ mphf::bucket_keys(Iterator start, Iterator const& stop, buckets_t& buckets, buck
         if (metadata.at(i).bucket_size == std::numeric_limits<decltype(metadata.at(i).bucket_size)>::max()) throw std::runtime_error("Bucket size > than allowed limit");
         ++metadata[i].bucket_size;
     }
-    if (options.verbose > 1) std::cerr << "[mphf] bucket sizes counted\n";
+    if (options.verbose > 1) std::cerr << "\tbucket sizes counted\n";
     std::vector<std::size_t> bucket_size_cumulative_sums;
     bucket_size_cumulative_sums.reserve(nbuckets);
     std::size_t cs = 0;
@@ -294,7 +284,7 @@ mphf::bucket_keys(Iterator start, Iterator const& stop, buckets_t& buckets, buck
     }
     // std::cerr << "[debug] number of buckets: " << nbuckets << "\nsize vector size: " << metadata.size() << "\ncumulative vector size: " << bucket_size_cumulative_sums.size() << "\n";
     assert(metadata.size() == bucket_size_cumulative_sums.size());
-    if (options.verbose > 1) std::cerr << "[mphf] cumulative sums computed\n";
+    if (options.verbose > 1) std::cerr << "\tcumulative sums computed\n";
     std::vector<std::size_t> bucket_local_displacements;
     bucket_local_displacements.resize(nbuckets, 0);
     assert(metadata.size() == bucket_local_displacements.size());
@@ -309,7 +299,7 @@ mphf::bucket_keys(Iterator start, Iterator const& stop, buckets_t& buckets, buck
         buckets[csum + ldip] = hval; // / nbuckets;//hash2hash<hash_t, decltype(hval)>(hash::hash64::hash(*start, seed));
         ++bucket_local_displacements[i];
     }
-    if (options.verbose > 0) std::cerr << "[mphf] bucketing done\n";
+    if (options.verbose > 0) std::cerr << "DONE\n";
 }
 
 template <class Visitor>
@@ -339,18 +329,6 @@ void mphf::options_t::visit(Visitor& visitor)
 } 
 
 // -------------------------------------------------------------------------
-
-// template <typename PIMHash, typename IDXHash>
-// inline
-// PIMHash 
-// hash2hash(IDXHash input)
-// {
-//     static_assert(sizeof(PIMHash) <= sizeof(IDXHash));
-//     PIMHash val;
-//     void* buf = reinterpret_cast<void*>(&input);
-//     memcpy(&val, buf, sizeof(val));
-//     return val;
-// }
 
 template <typename T>
 static inline long double get_hash_collision_probability(uint64_t n)

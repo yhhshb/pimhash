@@ -9,7 +9,7 @@
 #include "stdio.h"
 
 void print_bucket_info(host_hash_t const * const bucket, bucket_metadata_t const * const metadata, cuckoo_opt_t const * const cuckoo_opts) {
-    fprintf(stderr, "(seed, squeeze seed, bucket size, threshold 1, threshold 2, cuckoo table size) = %u, %u, %u, %u, %u, %u\n", 
+    fprintf(stderr, "(seed, squeeze seed, bucket size, threshold 1, threshold 2, cuckoo table size) = (%u, %u, %u, %u, %u, %u)\n", 
         metadata->seed, metadata->squeeze_seed, metadata->bucket_size, cuckoo_opts->p1_thr, cuckoo_opts->p2_thr, cuckoo_opts->cuckoo_size
     );
 }
@@ -123,26 +123,24 @@ int ict_check_table(bucket_metadata_t const * const metadata, dpu_hash_t const *
     bucket_size_t i, idx, origin_index;
     int err;
     err = SUCCESS;
-    count = 0;
+    
     for (i = 0; !err && i < metadata->bucket_size; ++i) {
         hash_function_index = metadata->assignments[i] & get_key_mask(bucket[i], cuckoo_opts);
         hval = pengyhash32(&bucket[i], sizeof(dpu_hash_t), metadata->seed + hash_function_index);
         idx = ((uint64_t)hval * (uint64_t)cuckoo_opts->cuckoo_size) >> 32;
         err = ict_at(table, cuckoo_opts->cuckoo_size, idx, &origin_index);
         if (i != origin_index) err = ERROR_CHECK_FAIL_INDEX_RETRIEVAL;
-        fprintf(stderr, "assignment [%u] = %u\n", i, hash_function_index);
     }
+
+    count = 0;
     cells = (uint8_t*)calloc(metadata->bucket_size, 1);
-    // fprintf(stderr, "Table:\n");
     for (i = 0; !err && i < cuckoo_opts->cuckoo_size; ++i) {
-        // fprintf(stderr, "[%u] = %u\n", i, table[i].origin_bucket_index);
         if (table[i].origin_bucket_index != EMPTY_BUCKET_MARKER) {
             ++count;
             if (cells[table[i].origin_bucket_index]) err = ERROR_CHECK_FAIL_CUCKOO_DUPLICATES;
             else ++cells[table[i].origin_bucket_index];
         }
     }
-    // fprintf(stderr, ":elbat\n");
     free(cells);
     if (!err && count != metadata->bucket_size) err = ERROR_CHECK_FAIL_NOT_PERFECT;
     return err;
@@ -172,7 +170,7 @@ int try_building_cuckoo_table(host_hash_t const * const bucket, bucket_metadata_
     if (!err) err = ict_check_table(metadata, squeezed_bucket, ct, &cuckoo_opts);
 #endif
     ict_destroy(&ct);
-    if (verbose) print_bucket_info(bucket, metadata, &cuckoo_opts);
+    if (verbose > 1) print_bucket_info(bucket, metadata, &cuckoo_opts);
     return err;
 }
 

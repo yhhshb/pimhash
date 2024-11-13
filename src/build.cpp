@@ -26,20 +26,22 @@ int build_main(const argparse::ArgumentParser& parser)
     std::string temporary_directory = parser.get<std::string>("--tmp-dir");
     bool check = parser.get<bool>("--check");
     std::string output_filename = parser.get<std::string>("-o");
-    if (opts.verbose > 3) std::cerr << "Arguments parsed\n";
+    if (opts.verbose > 2) std::cerr << "Arguments parsed\n";
 
     pimhash::mphf hf(opts, counting_iterator<std::size_t>(0), counting_iterator(opts.number_of_keys), threads, max_memory, temporary_directory);
-    if (opts.verbose > 1) std::cerr << "MPHF created\n";
+    if (opts.verbose > 2) std::cerr << "MPHF created\n";
 
     if (output_filename != "") {
         hf.save(output_filename);
-        if (opts.verbose) std::cerr << "MPHF stored\n";
-        hf = load(output_filename);
-        if (opts.verbose) std::cerr << "MPHF reloaded\n";
+        if (opts.verbose > 2) std::cerr << "MPHF stored\n";
+        if (check) {
+            auto hf = pimhash::load(output_filename);
+            if (opts.verbose > 2) std::cerr << "MPHF reloaded\n";
+        }
     }
 
     if (check) {
-        if (opts.verbose) std::cerr << "[Check] checking perfection and minimality of the function\n";
+        std::cerr << "[Check] checking perfection and minimality of the function...";
         std::size_t set_bit_count = 0;
         bit::vector<uint64_t> population(opts.number_of_keys);
         for(std::size_t i = 0; i < opts.number_of_keys; ++i) {
@@ -48,8 +50,8 @@ int build_main(const argparse::ArgumentParser& parser)
             population.set(idx);
             ++set_bit_count;
         }
-        if (set_bit_count != population.size()) throw std::runtime_error("[Check] the MPHF is not minimal");
-        std::cerr << "[Check] MPHF OK\n";
+        if (set_bit_count != population.size()) throw std::runtime_error("FAIL");
+        std::cerr << "OK\n";
     }
     return 0;
 }

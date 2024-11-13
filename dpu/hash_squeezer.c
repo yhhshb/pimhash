@@ -10,17 +10,15 @@ int squeeze_hashes(host_hash_t const * const bucket, bucket_size_t size, bucket_
     int err;
     if (bucket == NULL) return ERROR_NULL_OBJECT;
     if (squeeze_seed == NULL) return ERROR_NULL_OBJECT;
-    *squeeze_seed = 0;
+    *squeeze_seed = BUCKET_SEED_MAX;
     // if ((err = dat_create_squeezed(&buffer, size, 2, DPU_MAX_TRANSFER_SIZE)) != SUCCESS) return err;
     err = ERROR_DUPLICATED_HASH;
-    while (err == ERROR_DUPLICATED_HASH && *squeeze_seed != BUCKET_SEED_MAX) {
-        err = try_seed(bucket, size, *squeeze_seed, squeezed_bucket);
-        if (err != ERROR_DUPLICATED_HASH && err != SUCCESS) {
-            return err;
-        }
+    do {
         ++(*squeeze_seed);
-    }
-    return SUCCESS;
+        if ((*squeeze_seed) == BUCKET_SEED_MAX) return ERROR_SEED_OVERFLOW;
+        err = try_seed(bucket, size, *squeeze_seed, squeezed_bucket);
+    } while (err == ERROR_DUPLICATED_HASH);
+    return err;
 }
 
 /* try_seed is quadratic in the number of keys inside the buckets but,
@@ -31,7 +29,7 @@ int try_seed(host_hash_t const * const bucket, bucket_size_t size, bucket_seed_t
     bucket_size_t i, j;
     int err;
     for (i = 0; i < size; ++i) {
-        buffer[i] = (dpu_hash_t) pengyhash32((void const*)&bucket[i], sizeof(host_hash_t), seed);
+        buffer[i] = get_squeezed_hash(bucket[i], seed);
         for(j = 0; j < i; ++j) {
             if (buffer[i] == buffer[j]) return ERROR_DUPLICATED_HASH;
         }
