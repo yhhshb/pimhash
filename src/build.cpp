@@ -53,6 +53,7 @@ int build_main(const argparse::ArgumentParser& parser)
         if (set_bit_count != population.size()) throw std::runtime_error("FAIL");
         std::cerr << "OK\n";
     }
+    hf.space_breakdown(std::cerr);
     return 0;
 }
 

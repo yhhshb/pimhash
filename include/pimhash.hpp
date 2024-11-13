@@ -11,7 +11,6 @@ extern "C" {
 #include <vector>
 #include <string>
 #include <iostream>
-#include <format>
 #include <cassert>
 
 #include <elias_fano.hpp>
@@ -86,6 +85,7 @@ class mphf
 
         options_t get_build_parameters() const noexcept {return options;}
         std::size_t get_bucket_count() const noexcept {return nbuckets;}
+        void space_breakdown(std::ostream& os) const;
 
         template <typename KeyType>
         std::size_t phf_output(KeyType const& key) const noexcept;
@@ -235,7 +235,6 @@ mphf::phf_output(KeyType const& key) const noexcept
     const auto global_offset = get_global_offset(bucket_index);
     const auto local_offset = get_local_offset(bucket_index, hval); 
     const auto phf_result = local_offset + global_offset;
-    // std::cerr << std::format("{} + {} = {}\n", global_offset, local_offset, phf_result);
     return phf_result;
 }
 

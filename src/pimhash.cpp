@@ -1,4 +1,5 @@
 #include <limits>
+#include <format>
 #include <cassert>
 
 extern "C" {
@@ -9,6 +10,7 @@ extern "C" {
 #include <member_iterator.hpp>
 #include <cumulative_iterator.hpp>
 #include <external_memory_vector.hpp>
+#include <logtools.hpp>
 
 #include "../bundled/thread-pool/include/BS_thread_pool.hpp"
 #include "../include/pimhash.hpp"
@@ -17,6 +19,33 @@ extern "C" {
 #include <unordered_map> // remove in final version
 
 namespace pimhash {
+
+void 
+mphf::space_breakdown(std::ostream& os) const
+{
+    logging_tools::libra scale;
+    scale.visit(nbuckets);
+    scale.visit(options);
+    auto info_size = scale.get_byte_size();
+    scale.reset();
+    scale.visit(placement_seeds);
+    auto pls_size = scale.get_byte_size();
+    scale.reset();
+    scale.visit(sizes);
+    auto sizes_size = scale.get_byte_size();
+    scale.reset();
+    scale.visit(squeeze_seeds);
+    auto sqs_size = scale.get_byte_size();
+    scale.reset();
+    scale.visit(remap_free);
+    auto remap_size = scale.get_byte_size();
+    scale.reset();
+    os << "option size = " << info_size << "Bytes\n";
+    os << "placement seeds size = " << pls_size << "Bytes\n";
+    os << "cuckoo sizes size = " << sizes_size << "Bytes\n";
+    os << "squeeze seeds size = " << sqs_size << "Bytes\n";
+    os << "remapping size = " << remap_size << "Bytes\n";
+}
 
 cuckoo_opt_t 
 mphf::get_light_cuckoo_options() const noexcept
