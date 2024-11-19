@@ -128,7 +128,7 @@ class mphf
         cuckoo_opt_t get_bucket_cuckoo_options(const bucket_size_t bucket_size) const;
         
         void cuckoo_hashing_cpu(buckets_t& buckets, buckets_md_t& metadata, std::size_t nthreads);
-        void cuckoo_hashing_pim(buckets_t& buckets, buckets_md_t& metadata);
+        void cuckoo_hashing_pim(buckets_t& buckets, buckets_md_t& metadata, std::size_t ndpus);
         void collect_bucket_metadata_cpu() const noexcept;
         void collect_bucket_metadata_pim();
         void build_bucket_type_index(buckets_t const& buckets, buckets_md_t& metadata, std::string const& tmp_dir);
@@ -166,9 +166,9 @@ mphf::mphf(options_t const& opts, Iterator start, Iterator const& stop, const st
         check_buckets(buckets, metadata);
 #endif
         if (options.pim) {
-            assert(false);
-            // cuckoo_hashing_pim(buckets, metadata);
-            // collect_bucket_metadata_pim();
+            // assert(false);
+            cuckoo_hashing_pim(buckets, metadata, nthreads);
+            collect_bucket_metadata_pim();
         } else { 
             cuckoo_hashing_cpu(buckets, metadata, nthreads);
             collect_bucket_metadata_cpu();
@@ -182,6 +182,7 @@ mphf::mphf(options_t const& opts, Iterator start, Iterator const& stop, const st
     // Since we are interested in only comparing CPU vs DPU performance
     // of the SAME implementation this is not a problem.
     {
+        if (options.verbose > 0) std::cerr << "[MPHF] Remap values outside codomain to fill holes\n"; 
         std::vector<std::size_t> outside_codomain;
         std::vector<std::size_t> holes;
         {
@@ -211,6 +212,7 @@ mphf::mphf(options_t const& opts, Iterator start, Iterator const& stop, const st
         std::size_t cumulative_sum = 0;
         std::size_t out_idx = 0;
         std::size_t hole_idx = 0;
+        if (options.verbose > 1) std::cerr << "\t" << outside_codomain.size() << " keys outside codomain\n";
         for (std::size_t outside = outside_codomain.front(); outside <= outside_codomain.back(); ++outside) { 
             if (outside == outside_codomain.at(out_idx)) {
                 cumulative_sum += holes.at(hole_idx);
@@ -223,6 +225,11 @@ mphf::mphf(options_t const& opts, Iterator start, Iterator const& stop, const st
             }
         }
         remap_free = sizes_vector_t(ef_sequence.begin(), ef_sequence.size(), cumulative_sum);
+        auto ef_size_theory = std::ceil(std::log2(static_cast<double>(cumulative_sum) / ef_sequence.size())) + 2;
+        if (options.verbose) {
+            std::cerr << "EF remapping of size " << ef_sequence.size() << " elements\n";
+            std::cerr << "EF remapping size from theory = " << (ef_size_theory * ef_sequence.size()) / 8<< " Bytes\n";
+        }
     }
 }
 

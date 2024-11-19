@@ -2,6 +2,8 @@
 #include <format>
 #include <cassert>
 
+#include <dpu>
+
 extern "C" {
 #include "../dpu/cuckoo_builder.h"
 #include "../dpu/hash_squeezer.h"
@@ -40,11 +42,25 @@ mphf::space_breakdown(std::ostream& os) const
     scale.visit(remap_free);
     auto remap_size = scale.get_byte_size();
     scale.reset();
-    os << "option size = " << info_size << "Bytes\n";
-    os << "placement seeds size = " << pls_size << "Bytes\n";
-    os << "cuckoo sizes size = " << sizes_size << "Bytes\n";
-    os << "squeeze seeds size = " << sqs_size << "Bytes\n";
-    os << "remapping size = " << remap_size << "Bytes\n";
+    os << "option size = " << info_size << " Bytes\n";
+    os << "placement seeds size = " << pls_size << " Bytes\n";
+    os << "cuckoo sizes size = " << sizes_size << " Bytes\n";
+    os << "squeeze seeds size = " << sqs_size << " Bytes\n";
+    os << "remapping size = " << remap_size << " Bytes\n";
+    os << "size of BuRR for 1-bit values = " << rs1.size() << " Bytes\n";
+    os << "size of BuRR for 2-bit values = " << rs2.size() << " Bytes\n";
+    os << "size of BuRR for 3-bit values = " << rs3.size() << " Bytes\n";
+    auto sum_bytes = 
+        info_size + 
+        pls_size + 
+        sizes_size + 
+        sqs_size + 
+        rs1.size() + 
+        rs2.size() + 
+        rs3.size();
+    os << "size of PHF: " << static_cast<double>(8 * sum_bytes) / options.number_of_keys << " bits/key\n";
+    sum_bytes += remap_size;
+    os << "size of MPHF: " << static_cast<double>(8 * sum_bytes) / options.number_of_keys << " bits/key\n";
 }
 
 cuckoo_opt_t 
@@ -107,9 +123,30 @@ mphf::collect_bucket_metadata_cpu() const noexcept
 } 
 
 void 
-mphf::cuckoo_hashing_pim(buckets_t& buckets, buckets_md_t& metadata)
+mphf::cuckoo_hashing_pim(buckets_t& buckets, buckets_md_t& metadata, std::size_t number_of_dpus)
 {
+    struct dpu_set_t dpu_set, dpu_itr;
+    uint32_t dpu_idx;
+    assert(number_of_dpus < std::numeric_limits<uint32_t>::max());
+    uint32_t ndpus = static_cast<uint32_t>(number_of_dpus);
     if (options.verbose > 0) std::cerr << "[MPHF] cuckoo hashing...";
+    DPU_ASSERT(dpu_alloc(ndpus, NULL, &dpu_set)); // "backend=simulator" instead of NULL for explicit simulator use
+    DPU_ASSERT(dpu_load(dpu_set, options.dpu_binary, NULL));
+    DPU_ASSERT(dpu_get_nr_dpus(dpu_set, &ndpus));
+    if (ndpus != number_of_dpus) throw std::runtime_error("Unable to allocate the required number of DPUs");
+    if (options.verbose > 1) std::cerr << "\tLoading data to DPUs...\n";
+    // if (options.verbose > 1) std::cerr << "\tSending sequences...";
+    DPU_FOREACH(dpu_set, dpu_itr, dpu_idx) {
+        DPU_ASSERT(dpu_prepare_xfer(dpu_itr, ));
+    }
+    DPU_ASSERT(dpu_push_xfer(
+        dpu_set,
+        DPU_XFER_TO_DPU,
+        "bucket",
+        0,
+        roundup(max_bucket_size, 8),
+        DPU_XFER_ASYNC
+    ));
     if (options.verbose > 0) std::cerr << "DONE\n";
 }
 

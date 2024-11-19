@@ -33,7 +33,7 @@ class ribbon_wrapper
         void store(std::ofstream& os);
         void load(std::ifstream& is);
         typename Iterator::value_type::second_type retrieve(uint64_t key) const;
-        std::size_t size();
+        std::size_t size() const;
 
     private:
         ribbon_t mribbon;
@@ -75,7 +75,7 @@ ribbon_wrapper<result_bits, coefficient_t, Iterator>::retrieve(uint64_t key) con
 
 template<size_t result_bits, typename coefficient_t, class Iterator>
 std::size_t 
-ribbon_wrapper<result_bits, coefficient_t, Iterator>::size() 
+ribbon_wrapper<result_bits, coefficient_t, Iterator>::size() const
 {
     // assert(ribbon.Size() > 0);
     return mribbon.Size();
