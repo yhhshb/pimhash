@@ -159,7 +159,7 @@ int try_building_cuckoo_table(host_hash_t const * const bucket, bucket_metadata_
     squeezed_bucket = (dpu_hash_t*) malloc(metadata->bucket_size * sizeof(dpu_hash_t));
     if ((err = squeeze_hashes(bucket, metadata->bucket_size, &metadata->squeeze_seed, squeezed_bucket)) != SUCCESS) return err;
     while ((err = ict_build(ct, &cuckoo_opts, squeezed_bucket, metadata, verbose)) != SUCCESS) { 
-        if (verbose) fprintf(stderr, "cuckoo construction failed for seed %lu with error code %d. Retry\n", metadata->seed, err);
+        if (verbose > 3) fprintf(stderr, "cuckoo construction failed for seed %lu with error code %d. Retry\n", metadata->seed, err);
         ++metadata->seed;
         if (metadata->seed == 0) return ERROR_SEED_OVERFLOW;
         ict_init(ct, cuckoo_opts.cuckoo_size);
@@ -170,7 +170,7 @@ int try_building_cuckoo_table(host_hash_t const * const bucket, bucket_metadata_
     if (!err) err = ict_check_table(metadata, squeezed_bucket, ct, &cuckoo_opts);
 #endif
     ict_destroy(&ct);
-    if (verbose > 1) print_bucket_info(bucket, metadata, &cuckoo_opts);
+    if (verbose > 3) print_bucket_info(bucket, metadata, &cuckoo_opts);
     return err;
 }
 

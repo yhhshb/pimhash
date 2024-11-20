@@ -1,3 +1,4 @@
+#include <new> // for std::bad_alloc
 #include <limits>
 #include <format>
 #include <cassert>
@@ -95,6 +96,7 @@ mphf::cuckoo_hashing_cpu(buckets_t& buckets, buckets_md_t& metadata, const std::
     for (std::size_t i = 0; i < metadata.size(); ++i) {
         if (metadata.at(i).assignments == nullptr) {
             metadata[i].assignments = (assignment_t*)calloc(metadata.at(i).bucket_size, sizeof(assignment_t)); // FLAG: ASSIGNMENTS_MALLOC
+            if (metadata.at(i).assignments == nullptr) throw std::bad_alloc();
         }
         // std::cerr << "[DEBUG] " << bucket_start << " " << metadata.at(i).bucket_size << "\n";
 #ifndef NDEBUG
@@ -123,30 +125,95 @@ mphf::collect_bucket_metadata_cpu() const noexcept
 } 
 
 void 
-mphf::cuckoo_hashing_pim(buckets_t& buckets, buckets_md_t& metadata, std::size_t number_of_dpus)
+mphf::cuckoo_hashing_pim(buckets_t& buckets, buckets_md_t& metadata, std::size_t max_bucket_size, std::size_t number_of_dpus)
 {
     struct dpu_set_t dpu_set, dpu_itr;
-    uint32_t dpu_idx;
+    uint32_t ndpus, dpu_idx;
+    bool done, fault;
     assert(number_of_dpus < std::numeric_limits<uint32_t>::max());
-    uint32_t ndpus = static_cast<uint32_t>(number_of_dpus);
+    ndpus = static_cast<uint32_t>(number_of_dpus);
+
+    std::size_t nchunks = buckets.size() / ndpus + (buckets.size() % ndpus == 0 ? 0 : 1);
     if (options.verbose > 0) std::cerr << "[MPHF] cuckoo hashing...";
-    DPU_ASSERT(dpu_alloc(ndpus, NULL, &dpu_set)); // "backend=simulator" instead of NULL for explicit simulator use
-    DPU_ASSERT(dpu_load(dpu_set, options.dpu_binary, NULL));
-    DPU_ASSERT(dpu_get_nr_dpus(dpu_set, &ndpus));
-    if (ndpus != number_of_dpus) throw std::runtime_error("Unable to allocate the required number of DPUs");
-    if (options.verbose > 1) std::cerr << "\tLoading data to DPUs...\n";
-    // if (options.verbose > 1) std::cerr << "\tSending sequences...";
-    DPU_FOREACH(dpu_set, dpu_itr, dpu_idx) {
-        DPU_ASSERT(dpu_prepare_xfer(dpu_itr, ));
+    auto roundup = [](std::size_t n, std::size_t unit) {
+        if (unit == 0) return n;
+        unsigned long remainder = n % unit;
+        if (remainder == 0) return n;
+        return n + unit - remainder;
+    };
+    std::size_t bucket_start = 0;
+    std::size_t j = 0; // we need to remember where we were at when we charge consecutive chunks
+    for (std::size_t i = 0; i < nchunks; ++i) {
+        DPU_ASSERT(dpu_alloc(ndpus, NULL, &dpu_set)); // "backend=simulator" instead of NULL for explicit simulator use
+        DPU_ASSERT(dpu_load(dpu_set, options.dpu_binary.c_str(), NULL));
+        DPU_ASSERT(dpu_get_nr_dpus(dpu_set, &ndpus));
+        if (ndpus != number_of_dpus) throw std::runtime_error("Unable to allocate the required number of DPUs");
+        if (options.verbose > 1) std::cerr << "\tLoading data to DPUs...";
+        DPU_FOREACH(dpu_set, dpu_itr, dpu_idx) {
+            DPU_ASSERT(dpu_prepare_xfer(dpu_itr, &buckets[bucket_start]));
+            bucket_start += metadata.at(j).bucket_size;
+            ++j;
+        }
+        DPU_ASSERT(dpu_push_xfer(
+            dpu_set,
+            DPU_XFER_TO_DPU,
+            "bucket",
+            0,
+            roundup(max_bucket_size, 8),
+            DPU_XFER_ASYNC
+        ));
+        if (options.verbose > 1) std::cerr << "DONE\n";
+        if (options.verbose > 1) std::cerr << "\tLoading bucket sizes...";
+        DPU_FOREACH(dpu_set, dpu_itr, dpu_idx) {
+            DPU_ASSERT(dpu_prepare_xfer(dpu_itr, &metadata[i * ndpus + dpu_idx].bucket_size));
+        }
+        DPU_ASSERT(dpu_push_xfer(
+            dpu_set,
+            DPU_XFER_TO_DPU,
+            "size",
+            0,
+            sizeof(bucket_size_t),
+            DPU_XFER_ASYNC
+        ));
+        if (options.verbose > 1) std::cerr << "DONE\n";
+
+        if (options.verbose > 1) std::cerr << "\tStart DPUs asynchronously\n";
+        DPU_ASSERT(dpu_launch(dpu_set, DPU_ASYNCHRONOUS));
+        // Do other stuff on the CPU..
+
+        if (options.verbose > 1) std::cerr << "\tWaiting for DPU programs...";
+        DPU_ASSERT(dpu_sync(dpu_set));
+        DPU_ASSERT(dpu_status(dpu_set, &done, &fault));
+        if (!done) std::runtime_error("[cuckoo_hashing_pim] The DPUs are not done yet, yet we continued\n");
+        if (fault) std::runtime_error("[cuckoo_hashing_pim] One or more DPUs failed\n");
+        if (options.verbose > 1)  std::cerr << "DONE!\n";
+
+        if (options.verbose > 1) std::cerr << "\tRetrieving results...";
+        DPU_FOREACH(dpu_set, dpu_itr, dpu_idx) {
+            DPU_ASSERT(dpu_prepare_xfer(dpu_itr, &metadata[i * ndpus + dpu_idx].squeeze_seed));
+        }
+        DPU_ASSERT(dpu_push_xfer(
+            dpu_set,
+            DPU_XFER_FROM_DPU,
+            "squeeze_seeds",
+            0,
+            sizeof(bucket_seed_t),
+            DPU_XFER_ASYNC
+        ));
+        DPU_FOREACH(dpu_set, dpu_itr, dpu_idx) {
+            DPU_ASSERT(dpu_prepare_xfer(dpu_itr, &metadata[i * ndpus + dpu_idx].assignments));
+        }
+        DPU_ASSERT(dpu_push_xfer(
+            dpu_set,
+            DPU_XFER_FROM_DPU,
+            "assignments",
+            0,
+            roundup(max_bucket_size, 8),
+            DPU_XFER_ASYNC
+        ));
+        DPU_ASSERT(dpu_sync(dpu_set));
+        if (options.verbose > 1) std::cerr << "DONE!\n";
     }
-    DPU_ASSERT(dpu_push_xfer(
-        dpu_set,
-        DPU_XFER_TO_DPU,
-        "bucket",
-        0,
-        roundup(max_bucket_size, 8),
-        DPU_XFER_ASYNC
-    ));
     if (options.verbose > 0) std::cerr << "DONE\n";
 }
 
@@ -158,7 +225,7 @@ mphf::collect_bucket_metadata_pim()
 }
 
 void 
-mphf::build_bucket_type_index(buckets_t const& buckets, buckets_md_t& metadata, std::string const& tmp_dir)
+mphf::build_bucket_type_index(buckets_t const&& buckets, buckets_md_t&& metadata, std::string const& tmp_dir)
 {
     using namespace iterators;
     if (options.verbose > 0) std::cerr << "[MPHF] building retrieval data structures for hash function choices...";
@@ -167,7 +234,7 @@ mphf::build_bucket_type_index(buckets_t const& buckets, buckets_md_t& metadata, 
         auto size_itr = member_iterator(metadata.begin(), [&](bucket_metadata_t const& bucket) {return get_bucket_cuckoo_options(bucket.bucket_size).cuckoo_size;});
         auto citr = cumulative_iterator<decltype(size_itr), std::size_t>(size_itr);
         sizes = sizes_vector_t(citr, metadata.size());
-        if (options.verbose > 1) std::cerr << "\tcuckoo sizes compressed using Elias-Fano\n";
+        if (options.verbose > 1) std::cerr << "\n\tcuckoo sizes compressed using Elias-Fano\n";
     }
     { // pack squeeze seeds
         std::size_t squeeze_sum = 0;
@@ -216,15 +283,15 @@ mphf::build_bucket_type_index(buckets_t const& buckets, buckets_md_t& metadata, 
         input.clear();
         input.insert(input.end(), b1.cbegin(), b1.cend());
         rs1.build(input.begin(), input.end(), input.size());
-        if (options.verbose > 1) std::cerr << "\t1-bit BuRR done\n";
+        if (options.verbose > 1) std::cerr << "\t1-bit BuRR done: " << static_cast<float>(8*rs1.size()) / b1.size() <<" bits/element\n";
         input.clear();
         input.insert(input.end(), b2.cbegin(), b2.cend());
         rs2.build(input.begin(), input.end(), input.size());
-        if (options.verbose > 1) std::cerr << "\t2-bit BuRR done\n";
+        if (options.verbose > 1) std::cerr << "\t2-bit BuRR done: " << static_cast<float>(8*rs2.size()) / b2.size() <<" bits/element\n";
         input.clear();
         input.insert(input.end(), b3.cbegin(), b3.cend());
         rs3.build(input.begin(), input.end(), input.size());
-        if (options.verbose > 1) std::cerr << "\t3-bit BuRR done\n";
+        if (options.verbose > 1) std::cerr << "\t3-bit BuRR done: " << static_cast<float>(8*rs3.size()) / (b3.size() == 0 ? 1 : b3.size()) <<" bits/element\n";
 #ifndef NDEBUG
         for (auto itr = b1.cbegin(); itr != b1.cend(); ++itr) {
             assert((*itr).second == rs1.retrieve((*itr).first));

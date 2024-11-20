@@ -13,6 +13,7 @@ int build_main(const argparse::ArgumentParser& parser)
 {
     using namespace iterators;
     mphf::options_t opts;
+    opts.dpu_binary = parser.get<std::string>("--executable");
     opts.number_of_keys = parser.get<std::size_t>("-n");
     opts.bucket_size = parser.get<bucket_size_t>("--bucket-size");
     opts.seed = parser.get<uint64_t>("--seed");
@@ -61,8 +62,9 @@ argparse::ArgumentParser get_parser_build()
 {
     argparse::ArgumentParser parser("build");
     parser.add_description("Build a MPHF");
-    // parser.add_argument("-o", "--input-filename")
-    //     .help("fastx file in input (gzipped or not)");
+    parser.add_argument("-e", "--executable")
+        .help("DPU executable to load [cuckoo_builder]")
+        .default_value(std::string("cuckoo_builder"));
     parser.add_argument("-o", "--output-filename")
         .help("output MPHF")
         .default_value("");

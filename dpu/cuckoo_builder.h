@@ -10,9 +10,9 @@
 // #define PDBG
 
 typedef struct {
+    bucket_size_t bucket_size;   // number of keys in the bucket
     bucket_seed_t seed;          // bucket primary seed used for placing elements
     bucket_seed_t squeeze_seed;  // seed used to squeeze long hashes into smaller representations (without collisions)
-    bucket_size_t bucket_size;   // number of keys in the bucket
     assignment_t* assignments;   // for each key save the hash function index used to place it
 } bucket_metadata_t;
 
