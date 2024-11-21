@@ -79,17 +79,42 @@ mphf::get_bucket_cuckoo_options(const bucket_size_t bucket_size) const
 {
     cuckoo_opt_t r = get_light_cuckoo_options();
     auto c = static_cast<std::size_t>(static_cast<double>(bucket_size) / options.load_factor);
-    if (c > std::numeric_limits<bucket_size_t>::max()) throw std::overflow_error("Cuckoo size greater than maximum representable value");
+    if (c > MAX_BUCKET_SIZE - 4) throw std::overflow_error("Cuckoo size greater than maximum representable value");
     r.cuckoo_size = c;
+    r.bucket_size = bucket_size;
     return r;
+}
+
+mphf::squeezed_bucket_t 
+mphf::squeeze_buckets(buckets_t const& buckets, buckets_md_t& metadata, std::size_t nthreads)
+{
+    // if (options.verbose > 0) std::cerr << "[MPHF] squeezing hashes...";
+    std::size_t bucket_start = 0;
+    std::vector<dpu_hash_t> squeezed_buckets;
+    squeezed_buckets.resize(buckets.size());
+    BS::thread_pool pool(nthreads);
+#ifndef NDEBUG
+    std::vector<std::future<int>> exits;
+#endif
+    for (std::size_t i = 0; i < metadata.size(); ++i) {
+#ifndef NDEBUG
+        exits.push_back(pool.submit(squeeze_hashes, &buckets.at(bucket_start), metadata.at(i).bucket_size, &metadata.at(i).squeeze_seed, &squeezed_buckets[bucket_start]));
+#else
+        pool.push_task(squeeze_hashes, &buckets.at(bucket_start), metadata.at(i).bucket_size, &metadata.at(i).squeeze_seed, &squeezed_buckets[bucket_start])
+#endif
+        bucket_start += metadata.at(i).bucket_size;
+    }
+    // if (options.verbose > 0) std::cerr << "DONE\n";
+    return squeezed_buckets;
 }
 
 void 
 mphf::cuckoo_hashing_cpu(buckets_t& buckets, buckets_md_t& metadata, const std::size_t nthreads)
 {
     if (options.verbose > 0) std::cerr << "[MPHF] cuckoo hashing...";
-    BS::thread_pool pool(nthreads);
     std::size_t bucket_start = 0;
+    auto squeezed_buckets = squeeze_buckets(buckets, metadata, nthreads);
+    BS::thread_pool pool(nthreads);
 #ifndef NDEBUG
     std::vector<std::future<int>> exits;
 #endif
@@ -98,9 +123,8 @@ mphf::cuckoo_hashing_cpu(buckets_t& buckets, buckets_md_t& metadata, const std::
             metadata[i].assignments = (assignment_t*)calloc(metadata.at(i).bucket_size, sizeof(assignment_t)); // FLAG: ASSIGNMENTS_MALLOC
             if (metadata.at(i).assignments == nullptr) throw std::bad_alloc();
         }
-        // std::cerr << "[DEBUG] " << bucket_start << " " << metadata.at(i).bucket_size << "\n";
 #ifndef NDEBUG
-        exits.push_back(pool.submit(try_building_cuckoo_table, &buckets.at(bucket_start), &metadata.at(i), get_bucket_cuckoo_options(metadata.at(i).bucket_size), uint8_t(options.verbose)));
+        exits.push_back(pool.submit(try_building_cuckoo_table, &squeezed_buckets.at(bucket_start), &metadata.at(i), get_bucket_cuckoo_options(metadata.at(i).bucket_size), uint8_t(options.verbose)));
 #else
         pool.push_task(try_building_cuckoo_table, &buckets.at(bucket_start), &metadata.at(i), uint8_t(options.verbose));
 #endif
@@ -127,22 +151,30 @@ mphf::collect_bucket_metadata_cpu() const noexcept
 void 
 mphf::cuckoo_hashing_pim(buckets_t& buckets, buckets_md_t& metadata, std::size_t max_bucket_size, std::size_t number_of_dpus)
 {
-    struct dpu_set_t dpu_set, dpu_itr;
-    uint32_t ndpus, dpu_idx;
-    bool done, fault;
-    assert(number_of_dpus < std::numeric_limits<uint32_t>::max());
-    ndpus = static_cast<uint32_t>(number_of_dpus);
-
-    std::size_t nchunks = buckets.size() / ndpus + (buckets.size() % ndpus == 0 ? 0 : 1);
-    if (options.verbose > 0) std::cerr << "[MPHF] cuckoo hashing...";
     auto roundup = [](std::size_t n, std::size_t unit) {
         if (unit == 0) return n;
         unsigned long remainder = n % unit;
         if (remainder == 0) return n;
         return n + unit - remainder;
     };
+    struct dpu_set_t dpu_set, dpu_itr;
+    uint32_t ndpus, dpu_idx;
+    bool done, fault;
+    assert(number_of_dpus < std::numeric_limits<uint32_t>::max());
+    if (options.verbose > 0) std::cerr << "[MPHF] cuckoo hashing...";
+    ndpus = static_cast<uint32_t>(number_of_dpus);
+    std::size_t nchunks = buckets.size() / ndpus + (buckets.size() % ndpus == 0 ? 0 : 1);
+    // we need a buffer since buckets have different sizes and we are forced to download with the maximum possible size
+    // +4 is because we pack the seed used for construction at the end of assignments
+    const std::size_t assignment_transfer_size = roundup((max_bucket_size + 4), 8);
+    std::vector<assignment_t> assignment_buffer;
+    assignment_buffer.resize(assignment_transfer_size * ndpus);
     std::size_t bucket_start = 0;
     std::size_t j = 0; // we need to remember where we were at when we charge consecutive chunks
+    std::vector<cuckoo_opt_t> cuckoo_option_buffer;
+    cuckoo_option_buffer.reserve(metadata.size() + 1);
+    for (auto const& meta : metadata) cuckoo_option_buffer.push_back(get_bucket_cuckoo_options(meta.bucket_size));
+    auto squeezed_buckets = squeeze_buckets(buckets, metadata, std::thread::hardware_concurrency());
     for (std::size_t i = 0; i < nchunks; ++i) {
         DPU_ASSERT(dpu_alloc(ndpus, NULL, &dpu_set)); // "backend=simulator" instead of NULL for explicit simulator use
         DPU_ASSERT(dpu_load(dpu_set, options.dpu_binary.c_str(), NULL));
@@ -150,7 +182,7 @@ mphf::cuckoo_hashing_pim(buckets_t& buckets, buckets_md_t& metadata, std::size_t
         if (ndpus != number_of_dpus) throw std::runtime_error("Unable to allocate the required number of DPUs");
         if (options.verbose > 1) std::cerr << "\tLoading data to DPUs...";
         DPU_FOREACH(dpu_set, dpu_itr, dpu_idx) {
-            DPU_ASSERT(dpu_prepare_xfer(dpu_itr, &buckets[bucket_start]));
+            DPU_ASSERT(dpu_prepare_xfer(dpu_itr, &squeezed_buckets[bucket_start]));
             bucket_start += metadata.at(j).bucket_size;
             ++j;
         }
@@ -159,20 +191,20 @@ mphf::cuckoo_hashing_pim(buckets_t& buckets, buckets_md_t& metadata, std::size_t
             DPU_XFER_TO_DPU,
             "bucket",
             0,
-            roundup(max_bucket_size, 8),
+            roundup(sizeof(dpu_hash_t) * max_bucket_size, 8),
             DPU_XFER_ASYNC
         ));
         if (options.verbose > 1) std::cerr << "DONE\n";
-        if (options.verbose > 1) std::cerr << "\tLoading bucket sizes...";
+        if (options.verbose > 1) std::cerr << "\tLoading bucket options...";
         DPU_FOREACH(dpu_set, dpu_itr, dpu_idx) {
-            DPU_ASSERT(dpu_prepare_xfer(dpu_itr, &metadata[i * ndpus + dpu_idx].bucket_size));
+            DPU_ASSERT(dpu_prepare_xfer(dpu_itr, &cuckoo_option_buffer[i * ndpus + dpu_idx]));
         }
         DPU_ASSERT(dpu_push_xfer(
             dpu_set,
             DPU_XFER_TO_DPU,
-            "size",
+            "cuckoo_opts",
             0,
-            sizeof(bucket_size_t),
+            roundup(sizeof(cuckoo_opt_t), 8),
             DPU_XFER_ASYNC
         ));
         if (options.verbose > 1) std::cerr << "DONE\n";
@@ -189,30 +221,45 @@ mphf::cuckoo_hashing_pim(buckets_t& buckets, buckets_md_t& metadata, std::size_t
         if (options.verbose > 1)  std::cerr << "DONE!\n";
 
         if (options.verbose > 1) std::cerr << "\tRetrieving results...";
+        // DPU_FOREACH(dpu_set, dpu_itr, dpu_idx) {
+        //     DPU_ASSERT(dpu_prepare_xfer(dpu_itr, &metadata[i * ndpus + dpu_idx].squeeze_seed));
+        // }
+        // DPU_ASSERT(dpu_push_xfer(
+        //     dpu_set,
+        //     DPU_XFER_FROM_DPU,
+        //     "squeeze_seed",
+        //     0,
+        //     roundup(sizeof(bucket_seed_t), 8),
+        //     DPU_XFER_ASYNC
+        // ));
         DPU_FOREACH(dpu_set, dpu_itr, dpu_idx) {
-            DPU_ASSERT(dpu_prepare_xfer(dpu_itr, &metadata[i * ndpus + dpu_idx].squeeze_seed));
-        }
-        DPU_ASSERT(dpu_push_xfer(
-            dpu_set,
-            DPU_XFER_FROM_DPU,
-            "squeeze_seeds",
-            0,
-            sizeof(bucket_seed_t),
-            DPU_XFER_ASYNC
-        ));
-        DPU_FOREACH(dpu_set, dpu_itr, dpu_idx) {
-            DPU_ASSERT(dpu_prepare_xfer(dpu_itr, &metadata[i * ndpus + dpu_idx].assignments));
+            DPU_ASSERT(dpu_prepare_xfer(dpu_itr, &assignment_buffer[dpu_idx * assignment_transfer_size]));
         }
         DPU_ASSERT(dpu_push_xfer(
             dpu_set,
             DPU_XFER_FROM_DPU,
             "assignments",
             0,
-            roundup(max_bucket_size, 8),
+            assignment_transfer_size,
             DPU_XFER_ASYNC
         ));
         DPU_ASSERT(dpu_sync(dpu_set));
         if (options.verbose > 1) std::cerr << "DONE!\n";
+        /* Copy from buffer to metadata */
+        for (std::size_t i = 0; i < ndpus; ++i) {
+            assignment_t* assignment_start = &assignment_buffer[i * assignment_transfer_size];
+            auto check = memcpy(metadata.at(j).assignments, assignment_start, metadata.at(j).bucket_size);
+            if (check != metadata.at(j).assignments) throw std::runtime_error("Error while copying assignments from buffer to metadata");
+            metadata.at(j).seed = *reinterpret_cast<bucket_seed_t*>(assignment_start + metadata.at(j).bucket_size); // starting position of the packed squeeze_seed
+        }
+        /* Logging */
+        if (options.verbose > 2) {
+            DPU_FOREACH(dpu_set, dpu_itr) {
+                dpu_log_read(dpu_itr, stderr);
+            }
+        }
+
+        DPU_ASSERT(dpu_free(dpu_set));
     }
     if (options.verbose > 0) std::cerr << "DONE\n";
 }
@@ -425,54 +472,54 @@ mphf::check_buckets(buckets_t& buckets, buckets_md_t const& metadata) const
     }
 }
 
-void 
-mphf::cuckoo_hashing_cpu_debug(buckets_t& buckets, buckets_md_t& metadata)
-{
-    std::cerr << "WARNING: Using CPU debug construction (slow)\n"; 
-    if (options.verbose > 1) std::cerr << "[mphf] cuckoo hashing on CPU\n";
-    std::size_t bucket_start = 0;
-    for (std::size_t i = 0; i < metadata.size(); ++i) {
-        if (metadata.at(i).assignments == nullptr) {
-            metadata[i].assignments = (assignment_t*)calloc(metadata.at(i).bucket_size, sizeof(assignment_t)); // FLAG: ASSIGNMENTS_MALLOC
-        }
-        int err = try_building_cuckoo_table(&buckets.at(bucket_start), &metadata.at(i), get_bucket_cuckoo_options(metadata.at(i).bucket_size), uint8_t(options.verbose));
-        bucket_start += metadata.at(i).bucket_size;
-        if (err) throw std::runtime_error("[Cuckoo CPU (Debug)] One of the DPU threads failed with error code = " + std::to_string(err) + " (bucket " + std::to_string(i) + ")");
-    }
-    if (options.verbose > 0) std::cerr << "[mphf] cuckoo hashing done\n";
-}
+// void 
+// mphf::cuckoo_hashing_cpu_debug(buckets_t& buckets, buckets_md_t& metadata)
+// {
+//     std::cerr << "WARNING: Using CPU debug construction (slow)\n"; 
+//     if (options.verbose > 1) std::cerr << "[mphf] cuckoo hashing on CPU\n";
+//     std::size_t bucket_start = 0;
+//     for (std::size_t i = 0; i < metadata.size(); ++i) {
+//         if (metadata.at(i).assignments == nullptr) {
+//             metadata[i].assignments = (assignment_t*)calloc(metadata.at(i).bucket_size, sizeof(assignment_t)); // FLAG: ASSIGNMENTS_MALLOC
+//         }
+//         int err = try_building_cuckoo_table(&buckets.at(bucket_start), &metadata.at(i), get_bucket_cuckoo_options(metadata.at(i).bucket_size), uint8_t(options.verbose));
+//         bucket_start += metadata.at(i).bucket_size;
+//         if (err) throw std::runtime_error("[Cuckoo CPU (Debug)] One of the DPU threads failed with error code = " + std::to_string(err) + " (bucket " + std::to_string(i) + ")");
+//     }
+//     if (options.verbose > 0) std::cerr << "[mphf] cuckoo hashing done\n";
+// }
 
-void 
-mphf::collision_array_cpu_debug(buckets_t& buckets, buckets_md_t& metadata)
-{ // generate histogram to see the distribution of seeds when inserting into a simple binary array
-    std::cerr << "WARNING: Using exploratory analysis right now\n"; 
-    if (options.verbose > 1) std::cerr << "[mphf] try placing keys into binary vector\n";
-    std::size_t bucket_start = 0, size_sum = 0;
-    std::vector<pilot_t> pilots;
-    std::unordered_map<std::size_t, std::size_t> histogram;
-    for (std::size_t i = 0; i < metadata.size(); ++i) {
-        std::cerr << "Placing keys of bucket " << i << "\n";
-        size_sum += metadata.at(i).bucket_size;
-        pilots.resize(metadata.at(i).bucket_size, 0);
-        int err = try_placing_keys(&buckets.at(bucket_start), &metadata.at(i), pilots.data(), uint8_t(options.verbose));
-        if (err) throw std::runtime_error("[Placement CPU (Debug)] One of the DPU threads failed with error code: " + std::to_string(err));
-        for (auto pilot : pilots) {
-            if(histogram.find(pilot) == histogram.end()) {
-                histogram[pilot] = 1;
-            } else {
-                ++histogram[pilot];
-            }
-        }
-        bucket_start += metadata.at(i).bucket_size;
-    }
-    if (options.verbose > 0) std::cerr << "[mphf] collision array done\n";
-    std::size_t total_elements = 0;
-    for (auto p : histogram) {
-        total_elements += p.second;
-        std::cout << p.first << "," << p.second << "\n";
-    }
-    assert(total_elements == size_sum);
-}
+// void 
+// mphf::collision_array_cpu_debug(buckets_t& buckets, buckets_md_t& metadata)
+// { // generate histogram to see the distribution of seeds when inserting into a simple binary array
+//     std::cerr << "WARNING: Using exploratory analysis right now\n"; 
+//     if (options.verbose > 1) std::cerr << "[mphf] try placing keys into binary vector\n";
+//     std::size_t bucket_start = 0, size_sum = 0;
+//     std::vector<pilot_t> pilots;
+//     std::unordered_map<std::size_t, std::size_t> histogram;
+//     for (std::size_t i = 0; i < metadata.size(); ++i) {
+//         std::cerr << "Placing keys of bucket " << i << "\n";
+//         size_sum += metadata.at(i).bucket_size;
+//         pilots.resize(metadata.at(i).bucket_size, 0);
+//         int err = try_placing_keys(&buckets.at(bucket_start), &metadata.at(i), pilots.data(), uint8_t(options.verbose));
+//         if (err) throw std::runtime_error("[Placement CPU (Debug)] One of the DPU threads failed with error code: " + std::to_string(err));
+//         for (auto pilot : pilots) {
+//             if(histogram.find(pilot) == histogram.end()) {
+//                 histogram[pilot] = 1;
+//             } else {
+//                 ++histogram[pilot];
+//             }
+//         }
+//         bucket_start += metadata.at(i).bucket_size;
+//     }
+//     if (options.verbose > 0) std::cerr << "[mphf] collision array done\n";
+//     std::size_t total_elements = 0;
+//     for (auto p : histogram) {
+//         total_elements += p.second;
+//         std::cout << p.first << "," << p.second << "\n";
+//     }
+//     assert(total_elements == size_sum);
+// }
 
 // bool operator==(mphf const& a, mphf const& b)
 // {
@@ -488,6 +535,8 @@ mphf::collision_array_cpu_debug(buckets_t& buckets, buckets_md_t& metadata)
 // }
 
 } // namespace pimhash
+
+
 
 /*
 std::array<std::size_t, 3>

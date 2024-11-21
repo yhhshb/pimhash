@@ -104,6 +104,7 @@ class mphf
     
     private:
         using buckets_t = std::vector<host_hash_t>;
+        using squeezed_bucket_t = std::vector<dpu_hash_t>;
         using buckets_md_t = std::vector<bucket_metadata_t>;
         using sizes_vector_t = bit::ef::array;
         using squeeze_seeds_vector_t = bit::ef::array;
@@ -126,7 +127,7 @@ class mphf
         std::size_t bucket_keys(Iterator start, Iterator const& stop, buckets_t& buckets, buckets_md_t& metadata, const std::size_t available_memory, std::string const& tmp_dir) const;
         cuckoo_opt_t get_light_cuckoo_options() const noexcept;
         cuckoo_opt_t get_bucket_cuckoo_options(const bucket_size_t bucket_size) const;
-        
+        squeezed_bucket_t squeeze_buckets(buckets_t const& buckets, buckets_md_t& metadata, std::size_t nthreads);
         void cuckoo_hashing_cpu(buckets_t& buckets, buckets_md_t& metadata, std::size_t nthreads);
         void cuckoo_hashing_pim(buckets_t& buckets, buckets_md_t& metadata, std::size_t max_bucket_size, std::size_t ndpus);
         void collect_bucket_metadata_cpu() const noexcept;
@@ -141,9 +142,8 @@ class mphf
         // Debugging
         void print_bucket(buckets_t const& buckets, const std::size_t start_idx, const std::size_t stop_idx) const;
         void check_buckets(buckets_t& buckets, buckets_md_t const& metadata) const;
-        void cuckoo_hashing_cpu_debug(buckets_t& buckets, buckets_md_t& metadata);
-        void collision_array_cpu_debug(buckets_t& buckets, buckets_md_t& metadata);
-
+        // void cuckoo_hashing_cpu_debug(buckets_t& buckets, buckets_md_t& metadata);
+        // void collision_array_cpu_debug(buckets_t& buckets, buckets_md_t& metadata);
         // friend bool operator==(mphf const& a, mphf const& b); // not supported because of, guess what, BuRR
         // friend bool operator!=(mphf const& a, mphf const& b) {return not (a == b);}
 };

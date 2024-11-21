@@ -1,12 +1,11 @@
 #include <stdlib.h>
 #include <string.h>
+#include <stdio.h>
+#include <assert.h>
+
 #include "cuckoo_builder.h"
 #include "pengyhash32.h"
 #include "hash_squeezer.h"
-
-#include <assert.h>
-
-#include "stdio.h"
 
 void print_bucket_info(host_hash_t const * const bucket, bucket_metadata_t const * const metadata, cuckoo_opt_t const * const cuckoo_opts) {
     fprintf(stderr, "(seed, squeeze seed, bucket size, threshold 1, threshold 2, cuckoo table size) = (%u, %u, %u, %u, %u, %u)\n", 
@@ -146,18 +145,16 @@ int ict_check_table(bucket_metadata_t const * const metadata, dpu_hash_t const *
     return err;
 }
 
-int try_building_cuckoo_table(host_hash_t const * const bucket, bucket_metadata_t* metadata, cuckoo_opt_t cuckoo_opts, uint8_t verbose) {
-    dpu_hash_t* squeezed_bucket;
+int try_building_cuckoo_table(dpu_hash_t const * const squeezed_bucket, bucket_metadata_t* metadata, cuckoo_opt_t cuckoo_opts, uint8_t verbose) {
     cuckoo_table_t ct;
     int err;
 
-    ct = NULL;
     metadata->seed = 0;
+    ct = NULL;
     ict_create(&ct, cuckoo_opts.cuckoo_size);
     ict_init(ct, cuckoo_opts.cuckoo_size);
-
-    squeezed_bucket = (dpu_hash_t*) malloc(metadata->bucket_size * sizeof(dpu_hash_t));
-    if ((err = squeeze_hashes(bucket, metadata->bucket_size, &metadata->squeeze_seed, squeezed_bucket)) != SUCCESS) return err;
+    // squeezed_bucket = (dpu_hash_t*) malloc(metadata->bucket_size * sizeof(dpu_hash_t));
+    // if ((err = squeeze_hashes(bucket, metadata->bucket_size, &metadata->squeeze_seed, squeezed_bucket)) != SUCCESS) return err;
     while ((err = ict_build(ct, &cuckoo_opts, squeezed_bucket, metadata, verbose)) != SUCCESS) { 
         if (verbose > 3) fprintf(stderr, "cuckoo construction failed for seed %lu with error code %d. Retry\n", metadata->seed, err);
         ++metadata->seed;
@@ -165,17 +162,14 @@ int try_building_cuckoo_table(host_hash_t const * const bucket, bucket_metadata_
         ict_init(ct, cuckoo_opts.cuckoo_size);
         memset(metadata->assignments, 0, metadata->bucket_size * sizeof(assignment_t));
     }
-    free(squeezed_bucket);
-#ifndef NDEBUG
-    if (!err) err = ict_check_table(metadata, squeezed_bucket, ct, &cuckoo_opts);
-#endif
     ict_destroy(&ct);
-    if (verbose > 3) print_bucket_info(bucket, metadata, &cuckoo_opts);
+    // free(squeezed_bucket);
+    // if (verbose > 3) print_bucket_info(bucket, metadata, &cuckoo_opts);
     return err;
 }
 
 /*-------------------------------------------------------------------------------------------------------------------------------*/
-
+/*
 #include "bit_array.h"
 
 int ca_build(bv_t arr, bucket_metadata_t* metadata, host_hash_t const * const bucket, pilot_t* pilots, uint8_t verbose) {
@@ -192,7 +186,7 @@ int ca_build(bv_t arr, bucket_metadata_t* metadata, host_hash_t const * const bu
         if (verbose) fprintf(stderr, "now placing key at index %u\n", i);
         do {
             hval = pengyhash32(&bucket[i], sizeof(host_hash_t), metadata->seed + pilots[i]);
-            idx = ((uint64_t)hval * (uint64_t)metadata->bucket_size) >> 32; /* bad performance on DPU -> can we do better? */
+            idx = ((uint64_t)hval * (uint64_t)metadata->bucket_size) >> 32; / bad performance on DPU -> can we do better? /
             err = bv_at(arr, metadata->bucket_size, idx, &bit_val);
             if (verbose) fprintf(stderr, "bit value = %u\n", bit_val);
             if (bit_val) {
@@ -228,7 +222,7 @@ int try_placing_keys(host_hash_t const * const bucket, bucket_metadata_t* metada
     return err;
 }
 
-/*
+
 int ict_build(cuckoo_table_t table, bucket_metadata_t* metadata, dpu_hash_t const * const bucket, cuckoo_opt_t const * const cuckoo_opts, uint8_t verbose) {
     bucket_size_t i, origin_i, origin_j;
     dpu_size_t hval;
