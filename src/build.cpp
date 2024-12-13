@@ -64,7 +64,7 @@ argparse::ArgumentParser get_parser_build()
     parser.add_description("Build a MPHF");
     parser.add_argument("-e", "--executable")
         .help("DPU executable to load [cuckoo_builder]")
-        .default_value(std::string("cuckoo_builder"));
+        .default_value(std::string("dpuSubroutine"));
     parser.add_argument("-o", "--output-filename")
         .help("output MPHF")
         .default_value("");

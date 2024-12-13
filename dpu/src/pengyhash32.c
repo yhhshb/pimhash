@@ -1,5 +1,5 @@
 #include <assert.h>
-#include "pengyhash32.h"
+#include "../include/pengyhash32.h"
 
 #define BUFFER_SIZE 4
 typedef uint32_t ph_t;

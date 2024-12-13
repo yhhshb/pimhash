@@ -1,6 +1,6 @@
 #include <stdlib.h>
 #include <string.h>
-#include "bit_array.h"
+#include "../include/bit_array.h"
 
 int bv_create(bv_t* bv_ptr, dpu_size_t size) {
     if (bv_ptr == NULL) return ERROR_NULL_OBJECT;

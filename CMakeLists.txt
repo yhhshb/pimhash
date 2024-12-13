@@ -81,10 +81,10 @@ set(PIMHASH_SOURCES
   src/pimhash.cpp
   src/ribbon_wrapper.cpp
   src/utils.cpp
-  dpu/cuckoo_builder.c
-  dpu/pengyhash32.c
-  dpu/hash_squeezer.c
-  dpu/bit_array.c
+  src/cuckoo_builder_cpu.c
+  src/hash_squeezer.c
+  dpu/src/cuckoo_common.c
+  dpu/src/pengyhash32.c
 )
 
 add_subdirectory(bundled/BuRR)

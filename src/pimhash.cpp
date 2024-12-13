@@ -6,8 +6,8 @@
 #include <dpu>
 
 extern "C" {
-#include "../dpu/cuckoo_builder.h"
-#include "../dpu/hash_squeezer.h"
+#include "../include/cuckoo_builder_cpu.h"
+#include "../include/hash_squeezer.h"
 }
 
 #include <member_iterator.hpp>
@@ -536,8 +536,6 @@ mphf::check_buckets(buckets_t& buckets, buckets_md_t const& metadata) const
 
 } // namespace pimhash
 
-
-
 /*
 std::array<std::size_t, 3>
 mphf::count_hashes_by_type(buckets_t const& buckets, buckets_md_t const& metadata)
@@ -555,54 +553,4 @@ mphf::count_hashes_by_type(buckets_t const& buckets, buckets_md_t const& metadat
     return counts;
 }
 
-mphf::metadata_iterator::metadata_iterator(buckets_t const& buckets, buckets_md_t const& metadata, uint8_t type, std::size_t size)
-    : mbuckets(buckets), mmetadata(metadata), mtype(type), midx(buckets.size()), bssum(size), bmidx(std::numeric_limits<decltype(bmidx)>::max())
-{}
-
-mphf::metadata_iterator::metadata_iterator(mphf const& parent, buckets_t const& buckets, buckets_md_t const& metadata, uint8_t type)
-    : mbuckets(buckets), mmetadata(metadata), mtype(type), midx(0), bssum(0), bmidx(std::numeric_limits<decltype(bmidx)>::max())
-{
-    if (mtype > 3) throw std::runtime_error("[metadata iterator] Emplacements with more than 8 choices are not supported");
-    if (midx > buckets.size()) throw std::out_of_range("[metadata iterator] Index out of range");
-    update_bucket_index();
-    bucket_options = parent.get_light_cuckoo_options();
-}
-
-mphf::metadata_iterator::value_type 
-mphf::metadata_iterator::operator*() const
-{
-    std::size_t index_inside_bucket = mmetadata.at(bmidx).bucket_size - (bmidx - midx);
-    return std::make_pair(mbuckets.at(midx), mmetadata.at(bmidx).assignments[index_inside_bucket]);
-}
-
-mphf::metadata_iterator const& 
-mphf::metadata_iterator::operator++()
-{
-    ++midx;
-    if (midx < mbuckets.size()) {
-        update_bucket_index();
-        while (get_key_class(get_squeezed_hash(mbuckets.at(midx), mmetadata.at(bmidx).squeeze_seed), &bucket_options) != mtype) {
-            ++midx;
-            update_bucket_index();
-        }
-    }
-    return *this;
-}
-
-mphf::metadata_iterator
-mphf::metadata_iterator::operator++(int)
-{
-    auto res = *this;
-    operator++();
-    return res;
-}
-
-void
-mphf::metadata_iterator::update_bucket_index()
-{
-    if (midx >= bssum) {
-        ++bmidx; 
-        bssum += mmetadata.at(bmidx).bucket_size;
-    }
-}
 */

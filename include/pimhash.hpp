@@ -2,8 +2,8 @@
 #define PIMHASH_HPP
 
 extern "C" {
-#include "../dpu/cuckoo_builder.h"
-#include "../dpu/pengyhash32.h"
+#include "../dpu/include/cuckoo_common.h"
+#include "../dpu/include/pengyhash32.h"
 }
 
 #include <cstddef>

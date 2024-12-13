@@ -1,6 +1,6 @@
 #include <stdlib.h>
-#include "hash_squeezer.h"
-#include "pengyhash32.h"
+#include "../include/hash_squeezer.h"
+#include "../dpu/include/pengyhash32.h"
 
 typedef dpu_hash_t buffer_value_t;
 
