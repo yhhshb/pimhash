@@ -37,7 +37,7 @@ class mphf
         {
             public:
                 options_t() 
-                    : dpu_binary(""),
+                    : dpu_binary(""), // FIXME: find a way to hide the executable name and use pim attribute to switch CPU/DPU
                       number_of_keys(0), 
                       seed(0), 
                       bucket_size(0), 
@@ -165,7 +165,7 @@ mphf::mphf(options_t const& opts, Iterator start, Iterator const& stop, const st
 #ifndef NDEBUG
         check_buckets(buckets, metadata);
 #endif
-        if (options.pim) {
+        if (options.dpu_binary != "") {
             // assert(false);
             cuckoo_hashing_pim(buckets, metadata, max_bucket_size, nthreads);
             collect_bucket_metadata_pim();

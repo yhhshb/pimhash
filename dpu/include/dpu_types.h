@@ -8,7 +8,7 @@
 #define DPU_MAX_TRANSFER_SIZE 2048
 #define DPU_MIN_TRANSFER_SIZE 8
 
-#define MAX_BUCKET_SIZE (1 << 13) // max bucket size is ~8000 elements
+#define MAX_BUCKET_SIZE (1 << 13) // max bucket size is 8192 elements
 
 typedef uint32_t dpu_size_t;
 typedef uint16_t bucket_size_t;

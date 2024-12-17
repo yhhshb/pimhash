@@ -63,8 +63,8 @@ argparse::ArgumentParser get_parser_build()
     argparse::ArgumentParser parser("build");
     parser.add_description("Build a MPHF");
     parser.add_argument("-e", "--executable")
-        .help("DPU executable to load [cuckoo_builder]")
-        .default_value(std::string("dpuSubroutine"));
+        .help("DPU executable to load for cuckoo_construction")
+        .default_value(std::string(""));
     parser.add_argument("-o", "--output-filename")
         .help("output MPHF")
         .default_value("");
@@ -113,15 +113,5 @@ argparse::ArgumentParser get_parser_build()
         .default_value(static_cast<std::size_t>(0));
     return parser;
 }
-
-// if (check) { // check counting iterator
-//     if (opts.verbose) std::cerr << "[Check] checking counting iterator\n";
-//     std::size_t tmp_size = 1000;
-//     std::vector<std::size_t> tmp(counting_iterator<std::size_t>(0), counting_iterator<std::size_t>(tmp_size));
-//     std::sort(tmp.begin(), tmp.end());
-//     auto it = std::adjacent_find(tmp.begin(), tmp.end());
-//     if (it != tmp.end() || tmp.front() != 0 || tmp.back() != tmp_size - 1) throw std::runtime_error("counting iterator error\n");
-//     if (opts.verbose) std::cerr << "[Check] counting iterator OK\n";
-    // }
 
 } // namespace pimhash
