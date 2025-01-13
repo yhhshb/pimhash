@@ -175,7 +175,7 @@ mphf::mphf(options_t const& opts, Iterator start, Iterator const& stop, const st
         }
         build_bucket_type_index(std::move(buckets), std::move(metadata), temporary_directory);
     }
-    // re-scan the input to find holes in the phf
+    // re-scan the input to find holes in the phf.
     // theoretically, this should be done by each DPU independently
     // with the CPU only reconstructing the actual indexes but doing it here
     // is much simpler (both conceptually and DPU implementation-wise)

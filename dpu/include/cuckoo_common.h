@@ -26,8 +26,8 @@ typedef struct {
     dpu_size_t p2_thr;
     bucket_size_t cuckoo_size;
     bucket_size_t bucket_size; // copy of bucket_size for CPU <--> DPU transmission
-    uint32_t __dummy; // for 64 bit alignment
-} cuckoo_opt_t;
+    uint32_t dummy; // multiple of 64 bits
+} cuckoo_opt_t __attribute__((aligned(64)));
 
 uint8_t get_key_class(dpu_hash_t val, cuckoo_opt_t const * const probs);
 

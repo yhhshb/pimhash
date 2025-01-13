@@ -1,7 +1,7 @@
 #include <string>
 #include <iostream>
 
-#include <counting_iterator.hpp>
+#include <iterator/counting_iterator.hpp>
 #include <bit_vector.hpp>
 
 #include "../include/pimhash.hpp"
@@ -107,7 +107,7 @@ argparse::ArgumentParser get_parser_build()
         .help("check MPHF correctness")
         .implicit_value(true)
         .default_value(false);
-    parser.add_argument("-v", "--verbose")
+    parser.add_argument("-V", "--verbose")
         .help("increase output verbosity")
         .scan<'u', std::size_t>()
         .default_value(static_cast<std::size_t>(0));

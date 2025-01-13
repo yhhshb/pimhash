@@ -1,8 +1,8 @@
-NR_TASKLETS := 24
-STACK_SIZE_DEFAULT := 2560
+NR_TASKLETS := 1
+STACK_SIZE_DEFAULT := 10000
 
 DPU_CC := dpu-upmem-dpurte-clang
-DPU_OPTS := --std=c11 -pedantic-errors -g0 -O3
+DPU_OPTS := --std=c11 -pedantic-errors # -g0 -O3
 DPU_MODULES := dpu bundled/fastrange bundled/xoshiro128++
 DPU_LIBS := ""
 DPU_BUILD_DIR := build/dpu

@@ -1,6 +1,5 @@
 #include <new> // for std::bad_alloc
 #include <limits>
-#include <format>
 #include <cassert>
 
 #include <dpu>
@@ -10,8 +9,8 @@ extern "C" {
 #include "../include/hash_squeezer.h"
 }
 
-#include <member_iterator.hpp>
-#include <cumulative_iterator.hpp>
+#include <iterator/member_iterator.hpp>
+#include <iterator/cumulative_iterator.hpp>
 #include <external_memory_vector.hpp>
 #include <logtools.hpp>
 
@@ -163,19 +162,20 @@ mphf::cuckoo_hashing_pim(buckets_t& buckets, buckets_md_t& metadata, std::size_t
     assert(number_of_dpus < std::numeric_limits<uint32_t>::max());
     if (options.verbose > 0) std::cerr << "[MPHF] cuckoo hashing...";
     ndpus = static_cast<uint32_t>(number_of_dpus);
-    std::size_t nchunks = metadata.size() / ndpus + (buckets.size() % ndpus == 0 ? 0 : 1);
-    if (options.verbose > 1) std::cerr << "\n\tInput data divided into " << nchunks << " chunks";
     // we need a buffer since buckets have different sizes and we are forced to download with the maximum possible size
     // +4 is because we pack the seed used for construction at the end of assignments
     const std::size_t assignment_transfer_size = roundup((max_bucket_size + 4), 8);
     std::vector<assignment_t> assignment_buffer;
     assignment_buffer.resize(assignment_transfer_size * ndpus);
-    std::size_t bucket_start = 0;
-    std::size_t j = 0; // we need to remember where we were at when we charge consecutive chunks
     std::vector<cuckoo_opt_t> cuckoo_option_buffer;
     cuckoo_option_buffer.reserve(metadata.size() + 1);
     for (auto const& meta : metadata) cuckoo_option_buffer.push_back(get_bucket_cuckoo_options(meta.bucket_size));
     auto squeezed_buckets = squeeze_buckets(buckets, metadata, std::thread::hardware_concurrency());
+
+    std::size_t nchunks = metadata.size() / ndpus + (buckets.size() % ndpus == 0 ? 0 : 1);
+    if (options.verbose > 1) std::cerr << "\n\tInput data divided into " << nchunks << " chunks";
+    std::size_t bucket_start = 0;
+    std::size_t j = 0; // we need to remember where we were at when we charge consecutive chunks
     for (std::size_t i = 0; i < nchunks; ++i) {
         DPU_ASSERT(dpu_alloc(number_of_dpus, "backend=simulator", &dpu_set)); // "backend=simulator" instead of NULL for explicit simulator use
         DPU_ASSERT(dpu_load(dpu_set, options.dpu_binary.c_str(), NULL));
@@ -217,38 +217,42 @@ mphf::cuckoo_hashing_pim(buckets_t& buckets, buckets_md_t& metadata, std::size_t
         if (options.verbose > 1) std::cerr << "\tWaiting for DPU programs...";
         DPU_ASSERT(dpu_sync(dpu_set));
         DPU_ASSERT(dpu_status(dpu_set, &done, &fault));
-        // if (!done) std::runtime_error("[cuckoo_hashing_pim] The DPUs are not done yet, yet we continued\n");
-        // if (fault) std::runtime_error("[cuckoo_hashing_pim] One or more DPUs failed\n");
-        // if (options.verbose > 1)  std::cerr << "DONE!\n";
+        if (!done) std::runtime_error("[cuckoo_hashing_pim] The DPUs are not done yet, yet we continued\n");
+        if (fault) std::runtime_error("[cuckoo_hashing_pim] One or more DPUs failed\n");
+        if (options.verbose > 1)  std::cerr << "DONE!\n";
 
-        // if (options.verbose > 1) std::cerr << "\tRetrieving results...";
-        // DPU_FOREACH(dpu_set, dpu_itr, dpu_idx) {
-        //     DPU_ASSERT(dpu_prepare_xfer(dpu_itr, &assignment_buffer[dpu_idx * assignment_transfer_size]));
-        // }
-        // DPU_ASSERT(dpu_push_xfer(
-        //     dpu_set,
-        //     DPU_XFER_FROM_DPU,
-        //     "assignments",
-        //     0,
-        //     assignment_transfer_size,
-        //     DPU_XFER_ASYNC
-        // ));
-        // DPU_ASSERT(dpu_sync(dpu_set));
-        // if (options.verbose > 1) std::cerr << "DONE!\n";
-        // /* Copy from buffer to metadata */
-        // for (std::size_t i = 0; i < ndpus; ++i) {
-        //     assignment_t* assignment_start = &assignment_buffer[i * assignment_transfer_size];
-        //     auto check = memcpy(metadata.at(j).assignments, assignment_start, metadata.at(j).bucket_size);
-        //     if (check != metadata.at(j).assignments) throw std::runtime_error("Error while copying assignments from buffer to metadata");
-        //     metadata.at(j).seed = *reinterpret_cast<bucket_seed_t*>(assignment_start + metadata.at(j).bucket_size); // starting position of the packed squeeze_seed
-        // }
-        // /* Logging */
-        // if (options.verbose > 2) {
-        //     DPU_FOREACH(dpu_set, dpu_itr) {
-        //         dpu_log_read(dpu_itr, stderr);
-        //     }
-        // }
-
+        if (options.verbose > 1) std::cerr << "\tRetrieving results...";
+        DPU_FOREACH(dpu_set, dpu_itr, dpu_idx) {
+            DPU_ASSERT(dpu_prepare_xfer(dpu_itr, &assignment_buffer[dpu_idx * assignment_transfer_size]));
+        }
+        DPU_ASSERT(dpu_push_xfer(
+            dpu_set,
+            DPU_XFER_FROM_DPU,
+            "assignments",
+            0,
+            assignment_transfer_size,
+            DPU_XFER_ASYNC
+        ));
+        DPU_ASSERT(dpu_sync(dpu_set));
+        if (options.verbose > 1) std::cerr << "DONE!\n";
+        /* Copy from buffer to metadata */
+        for (std::size_t k = 0; k < ndpus; ++k) {
+            assignment_t* assignment_start = &assignment_buffer[k * assignment_transfer_size];
+            auto bucket_idx = j - ndpus + k;
+            if (metadata.at(bucket_idx).assignments == nullptr) {
+                metadata[bucket_idx].assignments = (assignment_t*)calloc(metadata.at(bucket_idx).bucket_size, sizeof(assignment_t)); // FLAG: ASSIGNMENTS_MALLOC
+                if (metadata.at(bucket_idx).assignments == nullptr) throw std::bad_alloc();
+            }
+            auto check = memcpy(metadata.at(bucket_idx).assignments, assignment_start, metadata.at(bucket_idx).bucket_size);
+            if (check != metadata.at(bucket_idx).assignments) throw std::runtime_error("Error while copying assignments from buffer to metadata");
+            metadata.at(bucket_idx).seed = *reinterpret_cast<bucket_seed_t*>(assignment_start + metadata.at(bucket_idx).bucket_size); // starting position of the packed squeeze_seed
+        }
+        /* Logging */
+        if (options.verbose > 2) {
+            DPU_FOREACH(dpu_set, dpu_itr) {
+                dpu_log_read(dpu_itr, stderr);
+            }
+        }
         DPU_ASSERT(dpu_free(dpu_set));
     }
     if (options.verbose > 0) std::cerr << "DONE\n";

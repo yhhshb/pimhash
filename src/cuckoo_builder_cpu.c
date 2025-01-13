@@ -80,8 +80,6 @@ int try_building_cuckoo_table(dpu_hash_t const * const squeezed_bucket, bucket_m
     ct = NULL;
     ict_create(&ct, cuckoo_opts.cuckoo_size);
     ict_init(ct, cuckoo_opts.cuckoo_size);
-    // squeezed_bucket = (dpu_hash_t*) malloc(metadata->bucket_size * sizeof(dpu_hash_t));
-    // if ((err = squeeze_hashes(bucket, metadata->bucket_size, &metadata->squeeze_seed, squeezed_bucket)) != SUCCESS) return err;
     while ((err = ict_build(&cuckoo_opts, squeezed_bucket, ct, metadata, verbose)) != SUCCESS) { 
 #ifdef PDBG
         if (verbose > 3) fprintf(stderr, "cuckoo construction failed for seed %lu with error code %d. Retry\n", metadata->seed, err);
@@ -92,7 +90,6 @@ int try_building_cuckoo_table(dpu_hash_t const * const squeezed_bucket, bucket_m
         memset(metadata->assignments, 0, metadata->bucket_size * sizeof(assignment_t));
     }
     ict_destroy(&ct);
-    // free(squeezed_bucket);
     return err;
 }
 
