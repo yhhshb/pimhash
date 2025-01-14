@@ -35,5 +35,6 @@ int ict_init(cuckoo_table_t table, dpu_size_t size); // initialize an allocated 
 int ict_at(cuckoo_table_t table, dpu_size_t size, bucket_size_t idx, bucket_size_t* value);
 uint8_t get_key_class(dpu_hash_t val, cuckoo_opt_t const * const probs);
 uint8_t get_key_mask(dpu_hash_t val, cuckoo_opt_t const * const probs);
+long roundup(long numToRound, long multiple);
 
 #endif

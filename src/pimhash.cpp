@@ -84,7 +84,7 @@ mphf::get_bucket_cuckoo_options(const bucket_size_t bucket_size) const
     return r;
 }
 
-mphf::squeezed_bucket_t 
+mphf::squeezed_buckets_t 
 mphf::squeeze_buckets(buckets_t const& buckets, buckets_md_t& metadata, std::size_t nthreads)
 {
     // if (options.verbose > 0) std::cerr << "[MPHF] squeezing hashes...";
@@ -108,11 +108,10 @@ mphf::squeeze_buckets(buckets_t const& buckets, buckets_md_t& metadata, std::siz
 }
 
 void 
-mphf::cuckoo_hashing_cpu(buckets_t& buckets, buckets_md_t& metadata, const std::size_t nthreads)
+mphf::cuckoo_hashing_cpu(squeezed_buckets_t const& squeezed_buckets, buckets_md_t& metadata, const std::size_t nthreads)
 {
     if (options.verbose > 0) std::cerr << "[MPHF] cuckoo hashing...";
     std::size_t bucket_start = 0;
-    auto squeezed_buckets = squeeze_buckets(buckets, metadata, nthreads);
     BS::thread_pool pool(nthreads);
 #ifndef NDEBUG
     std::vector<std::future<int>> exits;
@@ -123,9 +122,9 @@ mphf::cuckoo_hashing_cpu(buckets_t& buckets, buckets_md_t& metadata, const std::
             if (metadata.at(i).assignments == nullptr) throw std::bad_alloc();
         }
 #ifndef NDEBUG
-        exits.push_back(pool.submit(try_building_cuckoo_table, &squeezed_buckets.at(bucket_start), &metadata.at(i), get_bucket_cuckoo_options(metadata.at(i).bucket_size), uint8_t(options.verbose)));
+        exits.push_back(pool.submit(try_building_cuckoo_table, &squeezed_buckets.at(bucket_start), &metadata.at(i), get_bucket_cuckoo_options(metadata.at(i).bucket_size)));
 #else
-        pool.push_task(try_building_cuckoo_table, &buckets.at(bucket_start), &metadata.at(i), uint8_t(options.verbose));
+        pool.push_task(try_building_cuckoo_table, &buckets.at(bucket_start), &metadata.at(i));
 #endif
         bucket_start += metadata.at(i).bucket_size;
     }
@@ -141,49 +140,47 @@ mphf::cuckoo_hashing_cpu(buckets_t& buckets, buckets_md_t& metadata, const std::
 }
 
 void 
-mphf::collect_bucket_metadata_cpu() const noexcept
+mphf::cuckoo_hashing_pim(
+    squeezed_buckets_t const& squeezed_buckets, 
+    buckets_md_t& metadata, 
+    const std::size_t max_bucket_size, 
+    const std::size_t number_of_dpus)
 {
-    /* When using the CPU everything is shared in-place -> nothing to do */
-    if (options.verbose > 0) std::cerr << "[MPHF] retrieving metadata...DONE\n";
-} 
-
-void 
-mphf::cuckoo_hashing_pim(buckets_t& buckets, buckets_md_t& metadata, std::size_t max_bucket_size, std::size_t number_of_dpus)
-{
-    auto roundup = [](std::size_t n, std::size_t unit) {
-        if (unit == 0) return n;
-        unsigned long remainder = n % unit;
-        if (remainder == 0) return n;
-        return n + unit - remainder;
-    };
+    // auto roundup = [](std::size_t n, std::size_t unit) {
+    //     if (unit == 0) return n;
+    //     unsigned long remainder = n % unit;
+    //     if (remainder == 0) return n;
+    //     return n + unit - remainder;
+    // };
     struct dpu_set_t dpu_set, dpu_itr;
     uint32_t ndpus, dpu_idx;
     bool done, fault;
     assert(number_of_dpus < std::numeric_limits<uint32_t>::max());
     if (options.verbose > 0) std::cerr << "[MPHF] cuckoo hashing...";
-    ndpus = static_cast<uint32_t>(number_of_dpus);
     // we need a buffer since buckets have different sizes and we are forced to download with the maximum possible size
     // +4 is because we pack the seed used for construction at the end of assignments
-    const std::size_t assignment_transfer_size = roundup((max_bucket_size + 4), 8);
+    const std::size_t assignment_transfer_size = roundup((max_bucket_size + 8), 8);
     std::vector<assignment_t> assignment_buffer;
-    assignment_buffer.resize(assignment_transfer_size * ndpus);
+    assignment_buffer.resize(assignment_transfer_size * number_of_dpus);
     std::vector<cuckoo_opt_t> cuckoo_option_buffer;
     cuckoo_option_buffer.reserve(metadata.size() + 1);
     for (auto const& meta : metadata) cuckoo_option_buffer.push_back(get_bucket_cuckoo_options(meta.bucket_size));
-    auto squeezed_buckets = squeeze_buckets(buckets, metadata, std::thread::hardware_concurrency());
 
-    std::size_t nchunks = metadata.size() / ndpus + (buckets.size() % ndpus == 0 ? 0 : 1);
+    std::size_t nchunks = metadata.size() / number_of_dpus + (metadata.size() % number_of_dpus == 0 ? 0 : 1);
     if (options.verbose > 1) std::cerr << "\n\tInput data divided into " << nchunks << " chunks";
     std::size_t bucket_start = 0;
     std::size_t j = 0; // we need to remember where we were at when we charge consecutive chunks
+    std::size_t required_dpus = number_of_dpus;
     for (std::size_t i = 0; i < nchunks; ++i) {
-        DPU_ASSERT(dpu_alloc(number_of_dpus, "backend=simulator", &dpu_set)); // "backend=simulator" instead of NULL for explicit simulator use
+        if (nchunks == 1 || i == nchunks - 1) required_dpus = metadata.size() - j;
+        DPU_ASSERT(dpu_alloc(required_dpus, "backend=simulator", &dpu_set)); // "backend=simulator" instead of NULL for explicit simulator use
         DPU_ASSERT(dpu_load(dpu_set, options.dpu_binary.c_str(), NULL));
         DPU_ASSERT(dpu_get_nr_dpus(dpu_set, &ndpus));
-        if (ndpus != number_of_dpus) throw std::runtime_error("Unable to allocate the required number of DPUs");
+        if (ndpus != required_dpus) throw std::runtime_error("Unable to allocate the required number of DPUs");
+        if (options.verbose > 1) std::cerr << "\n\tAllocated " << ndpus << " DPUs";
         if (options.verbose > 1) std::cerr << "\n\tLoading data into DPUs...";
         DPU_FOREACH(dpu_set, dpu_itr, dpu_idx) {
-            DPU_ASSERT(dpu_prepare_xfer(dpu_itr, &squeezed_buckets[bucket_start]));
+            DPU_ASSERT(dpu_prepare_xfer(dpu_itr, const_cast<uint32_t*>(&squeezed_buckets[bucket_start])));
             bucket_start += metadata.at(j).bucket_size;
             ++j;
         }
@@ -198,7 +195,7 @@ mphf::cuckoo_hashing_pim(buckets_t& buckets, buckets_md_t& metadata, std::size_t
         if (options.verbose > 1) std::cerr << "DONE\n";
         if (options.verbose > 1) std::cerr << "\tLoading bucket options...";
         DPU_FOREACH(dpu_set, dpu_itr, dpu_idx) {
-            DPU_ASSERT(dpu_prepare_xfer(dpu_itr, &cuckoo_option_buffer[i * ndpus + dpu_idx]));
+            DPU_ASSERT(dpu_prepare_xfer(dpu_itr, &cuckoo_option_buffer[i * number_of_dpus + dpu_idx]));
         }
         DPU_ASSERT(dpu_push_xfer(
             dpu_set,
@@ -219,7 +216,7 @@ mphf::cuckoo_hashing_pim(buckets_t& buckets, buckets_md_t& metadata, std::size_t
         DPU_ASSERT(dpu_status(dpu_set, &done, &fault));
         if (!done) std::runtime_error("[cuckoo_hashing_pim] The DPUs are not done yet, yet we continued\n");
         if (fault) std::runtime_error("[cuckoo_hashing_pim] One or more DPUs failed\n");
-        if (options.verbose > 1)  std::cerr << "DONE!\n";
+        if (options.verbose > 1) std::cerr << "DONE!\n";
 
         if (options.verbose > 1) std::cerr << "\tRetrieving results...";
         DPU_FOREACH(dpu_set, dpu_itr, dpu_idx) {
@@ -245,7 +242,7 @@ mphf::cuckoo_hashing_pim(buckets_t& buckets, buckets_md_t& metadata, std::size_t
             }
             auto check = memcpy(metadata.at(bucket_idx).assignments, assignment_start, metadata.at(bucket_idx).bucket_size);
             if (check != metadata.at(bucket_idx).assignments) throw std::runtime_error("Error while copying assignments from buffer to metadata");
-            metadata.at(bucket_idx).seed = *reinterpret_cast<bucket_seed_t*>(assignment_start + metadata.at(bucket_idx).bucket_size); // starting position of the packed squeeze_seed
+            metadata.at(bucket_idx).seed = *reinterpret_cast<uint64_t*>(assignment_start + metadata.at(bucket_idx).bucket_size); // starting position of the packed squeeze_seed
         }
         /* Logging */
         if (options.verbose > 2) {
@@ -255,13 +252,6 @@ mphf::cuckoo_hashing_pim(buckets_t& buckets, buckets_md_t& metadata, std::size_t
         }
         DPU_ASSERT(dpu_free(dpu_set));
     }
-    if (options.verbose > 0) std::cerr << "DONE\n";
-}
-
-void 
-mphf::collect_bucket_metadata_pim()
-{
-    if (options.verbose > 0) std::cerr << "[MPHF] retrieving metadata...";
     if (options.verbose > 0) std::cerr << "DONE\n";
 }
 

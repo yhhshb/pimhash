@@ -23,13 +23,14 @@ int build_main(const argparse::ArgumentParser& parser)
     opts.verbose = parser.get<std::size_t>("--verbose");
 
     std::size_t threads = parser.get<std::size_t>("--threads");
+    std::size_t dpus = parser.get<std::size_t>("--dpus");
     std::size_t max_memory = parser.get<std::size_t>("--max-ram");
     std::string temporary_directory = parser.get<std::string>("--tmp-dir");
     bool check = parser.get<bool>("--check");
     std::string output_filename = parser.get<std::string>("-o");
     if (opts.verbose > 2) std::cerr << "Arguments parsed\n";
 
-    pimhash::mphf hf(opts, counting_iterator<std::size_t>(0), counting_iterator(opts.number_of_keys), threads, max_memory, temporary_directory);
+    pimhash::mphf hf(opts, counting_iterator<std::size_t>(0), counting_iterator(opts.number_of_keys), threads, dpus, max_memory, temporary_directory);
     if (opts.verbose > 2) std::cerr << "MPHF created\n";
 
     if (output_filename != "") {
@@ -97,6 +98,10 @@ argparse::ArgumentParser get_parser_build()
         .default_value(std::string("."));
     parser.add_argument("-t", "--threads")
         .help("number of threads [1]")
+        .scan<'u', std::size_t>()
+        .default_value(std::size_t(1));
+    parser.add_argument("-u", "--dpus")
+        .help("number of DPUs [1]")
         .scan<'u', std::size_t>()
         .default_value(std::size_t(1));
     parser.add_argument("-m", "--max-ram")

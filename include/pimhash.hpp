@@ -76,7 +76,7 @@ class mphf
         };
 
         template <class Iterator>
-        mphf(options_t const& opts, Iterator start, Iterator const& stop, const std::size_t nthreads, const std::size_t max_memory, std::string const& temporary_directory);
+        mphf(options_t const& opts, Iterator start, Iterator const& stop, const std::size_t nthreads, const std::size_t ndpus, const std::size_t max_memory, std::string const& temporary_directory);
 
         mphf(mphf const&) = default;
         mphf(mphf &&) = default;
@@ -104,7 +104,7 @@ class mphf
     
     private:
         using buckets_t = std::vector<host_hash_t>;
-        using squeezed_bucket_t = std::vector<dpu_hash_t>;
+        using squeezed_buckets_t = std::vector<dpu_hash_t>;
         using buckets_md_t = std::vector<bucket_metadata_t>;
         using sizes_vector_t = bit::ef::array;
         using squeeze_seeds_vector_t = bit::ef::array;
@@ -127,11 +127,9 @@ class mphf
         std::size_t bucket_keys(Iterator start, Iterator const& stop, buckets_t& buckets, buckets_md_t& metadata, const std::size_t available_memory, std::string const& tmp_dir) const;
         cuckoo_opt_t get_light_cuckoo_options() const noexcept;
         cuckoo_opt_t get_bucket_cuckoo_options(const bucket_size_t bucket_size) const;
-        squeezed_bucket_t squeeze_buckets(buckets_t const& buckets, buckets_md_t& metadata, std::size_t nthreads);
-        void cuckoo_hashing_cpu(buckets_t& buckets, buckets_md_t& metadata, std::size_t nthreads);
-        void cuckoo_hashing_pim(buckets_t& buckets, buckets_md_t& metadata, std::size_t max_bucket_size, std::size_t ndpus);
-        void collect_bucket_metadata_cpu() const noexcept;
-        void collect_bucket_metadata_pim();
+        squeezed_buckets_t squeeze_buckets(buckets_t const& buckets, buckets_md_t& metadata, std::size_t nthreads);
+        void cuckoo_hashing_cpu(squeezed_buckets_t const& buckets, buckets_md_t& metadata, const std::size_t nthreads);
+        void cuckoo_hashing_pim(squeezed_buckets_t const& buckets, buckets_md_t& metadata, const std::size_t max_bucket_size, const std::size_t ndpus);
         void build_bucket_type_index(buckets_t const&& buckets, buckets_md_t&& metadata, std::string const& tmp_dir);
 
         bucket_seed_t get_bucket_seed(const std::size_t bucket_index) const;
@@ -151,27 +149,60 @@ class mphf
 mphf load(std::string const& path); // friend function
 
 template <class Iterator>
-mphf::mphf(options_t const& opts, Iterator start, Iterator const& stop, const std::size_t nthreads, const std::size_t max_memory, std::string const& temporary_directory)
-    : options(opts), nbuckets(0), sizes(start, 0, 0), squeeze_seeds(start, 0, 0), remap_free(start, 0, 0)
+mphf::mphf(
+    options_t const& opts, 
+    Iterator start, 
+    Iterator const& stop, 
+    const std::size_t nthreads, 
+    const std::size_t ndpus,
+    const std::size_t max_memory, 
+    std::string const& temporary_directory
+) : options(opts), nbuckets(0), sizes(start, 0, 0), squeeze_seeds(start, 0, 0), remap_free(start, 0, 0)
 {
     if (options.p1 + options.p2 > 1) throw std::logic_error("The sum of the class probabilities is > 1");
     if (options.load_factor > 1) throw std::logic_error("Load factor must be <= 1\n");
     nbuckets = options.number_of_keys / options.bucket_size + ((options.number_of_keys % options.bucket_size) ? 1 : 0);
-    buckets_md_t metadata; // buckets and their metadata are kept separate because they have different lifespans
     {
+        buckets_md_t metadata;
         buckets_t buckets;
         buckets.resize(options.number_of_keys);
-        auto max_bucket_size = bucket_keys(start, stop, buckets, metadata, max_memory, temporary_directory); 
+        auto max_bucket_size = bucket_keys(start, stop, buckets, metadata, max_memory, temporary_directory);
 #ifndef NDEBUG
         check_buckets(buckets, metadata);
 #endif
-        if (options.dpu_binary != "") {
-            // assert(false);
-            cuckoo_hashing_pim(buckets, metadata, max_bucket_size, nthreads);
-            collect_bucket_metadata_pim();
-        } else { 
-            cuckoo_hashing_cpu(buckets, metadata, nthreads);
-            collect_bucket_metadata_cpu();
+        {
+            auto squeezed_buckets = squeeze_buckets(buckets, metadata, nthreads);
+            if (options.dpu_binary != "") {
+                // auto metadata_cpu = metadata;
+                // std::cerr << "PIM: --------------------------------------------\n";
+                cuckoo_hashing_pim(squeezed_buckets, metadata, max_bucket_size, ndpus);
+                // // std::cerr << "CPU: --------------------------------------------\n";
+                // cuckoo_hashing_cpu(squeezed_buckets, metadata_cpu, nthreads);
+                // assert(metadata.size() == metadata_cpu.size());
+                // std::size_t diff_assignment_count = 0;
+                // std::size_t diff_seed_count = 0;
+                // for (std::size_t i = 0; i < metadata.size(); ++i) {
+                //     // std::cerr << "bucket " << i << ":\n";
+                //     for (std::size_t j = 0; j < metadata.at(i).bucket_size; ++j) {
+                //         // std::cerr << 
+                //         //     (std::size_t)metadata.at(i).assignments[j] << 
+                //         //     " =?= " << 
+                //         //     (std::size_t)metadata_cpu.at(i).assignments[j];
+                //         if (metadata.at(i).assignments[j] != metadata_cpu.at(i).assignments[j]) {
+                //             // std:: cerr << " --";
+                //             ++diff_assignment_count;
+                //         }
+                //         // std::cerr << "\n";
+                //     }
+                //     if (metadata.at(i).seed != metadata_cpu.at(i).seed) ++diff_seed_count;
+                // }
+                // // std::cerr << "different assignments: " << diff_assignment_count << "\n";
+                // // std::cerr << "different seeds: " << diff_seed_count << "\n";
+                // assert(diff_assignment_count == 0);
+                // assert(diff_seed_count == 0);
+            } else { 
+                cuckoo_hashing_cpu(squeezed_buckets, metadata, nthreads);
+            }
         }
         build_bucket_type_index(std::move(buckets), std::move(metadata), temporary_directory);
     }

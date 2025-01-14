@@ -3,6 +3,12 @@
 
 #include "../include/cuckoo_common.h"
 
+long roundup(long numToRound, long multiple) 
+{
+    assert(multiple && ((multiple & (multiple - 1)) == 0));
+    return (numToRound + multiple - 1) & -multiple;
+}
+
 int ict_init(cuckoo_table_t table,  dpu_size_t size) {
     dpu_size_t i;
     if (table == NULL) return ERROR_NULL_OBJECT;
