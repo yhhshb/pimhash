@@ -32,13 +32,17 @@ int build_main(const argparse::ArgumentParser& parser)
 
     pimhash::mphf hf(opts, counting_iterator<std::size_t>(0), counting_iterator(opts.number_of_keys), threads, dpus, max_memory, temporary_directory);
     if (opts.verbose > 2) std::cerr << "MPHF created\n";
+    hf.time_breakdown(std::cerr);
 
     if (output_filename != "") {
         hf.save(output_filename);
         if (opts.verbose > 2) std::cerr << "MPHF stored\n";
         if (check) {
-            auto hf = pimhash::load(output_filename);
-            if (opts.verbose > 2) std::cerr << "MPHF reloaded\n";
+            hf = pimhash::load(output_filename);
+            if (opts.verbose > 2) {
+                std::cerr << "MPHF reloaded: ";
+                hf.time_breakdown(std::cerr);
+            }
         }
     }
 

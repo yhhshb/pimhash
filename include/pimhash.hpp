@@ -16,6 +16,7 @@ extern "C" {
 #include <elias_fano.hpp>
 #include <hash.hpp>
 #include <io.hpp>
+#include <logtools.hpp>
 
 #include "../bundled/fastrange.hpp"
 
@@ -85,7 +86,8 @@ class mphf
 
         options_t get_build_parameters() const noexcept {return options;}
         std::size_t get_bucket_count() const noexcept {return nbuckets;}
-        void space_breakdown(std::ostream& os) const;
+        void space_breakdown(std::ostream& os) const noexcept;
+        void time_breakdown(std::ostream& os) const noexcept;
 
         template <typename KeyType>
         std::size_t phf_output(KeyType const& key) const noexcept;
@@ -121,6 +123,8 @@ class mphf
         ribbon_wrapper::ribbon_wrapper<1, uint64_t, retrieval_input_t::iterator> rs1;
         ribbon_wrapper::ribbon_wrapper<2, uint64_t, retrieval_input_t::iterator> rs2;
         ribbon_wrapper::ribbon_wrapper<3, uint64_t, retrieval_input_t::iterator> rs3;
+
+        std::vector<std::size_t> build_times;
 
         mphf();
         template <class Iterator> 
@@ -161,50 +165,32 @@ mphf::mphf(
 {
     if (options.p1 + options.p2 > 1) throw std::logic_error("The sum of the class probabilities is > 1");
     if (options.load_factor > 1) throw std::logic_error("Load factor must be <= 1\n");
+    logging_tools::micro_timer clock(5);
+
     nbuckets = options.number_of_keys / options.bucket_size + ((options.number_of_keys % options.bucket_size) ? 1 : 0);
     {
         buckets_md_t metadata;
         buckets_t buckets;
+        clock.start();
         buckets.resize(options.number_of_keys);
         auto max_bucket_size = bucket_keys(start, stop, buckets, metadata, max_memory, temporary_directory);
+        clock.stop();
 #ifndef NDEBUG
         check_buckets(buckets, metadata);
 #endif
+        
         {
+            clock.start();
             auto squeezed_buckets = squeeze_buckets(buckets, metadata, nthreads);
-            if (options.dpu_binary != "") {
-                // auto metadata_cpu = metadata;
-                // std::cerr << "PIM: --------------------------------------------\n";
-                cuckoo_hashing_pim(squeezed_buckets, metadata, max_bucket_size, ndpus);
-                // // std::cerr << "CPU: --------------------------------------------\n";
-                // cuckoo_hashing_cpu(squeezed_buckets, metadata_cpu, nthreads);
-                // assert(metadata.size() == metadata_cpu.size());
-                // std::size_t diff_assignment_count = 0;
-                // std::size_t diff_seed_count = 0;
-                // for (std::size_t i = 0; i < metadata.size(); ++i) {
-                //     // std::cerr << "bucket " << i << ":\n";
-                //     for (std::size_t j = 0; j < metadata.at(i).bucket_size; ++j) {
-                //         // std::cerr << 
-                //         //     (std::size_t)metadata.at(i).assignments[j] << 
-                //         //     " =?= " << 
-                //         //     (std::size_t)metadata_cpu.at(i).assignments[j];
-                //         if (metadata.at(i).assignments[j] != metadata_cpu.at(i).assignments[j]) {
-                //             // std:: cerr << " --";
-                //             ++diff_assignment_count;
-                //         }
-                //         // std::cerr << "\n";
-                //     }
-                //     if (metadata.at(i).seed != metadata_cpu.at(i).seed) ++diff_seed_count;
-                // }
-                // // std::cerr << "different assignments: " << diff_assignment_count << "\n";
-                // // std::cerr << "different seeds: " << diff_seed_count << "\n";
-                // assert(diff_assignment_count == 0);
-                // assert(diff_seed_count == 0);
-            } else { 
-                cuckoo_hashing_cpu(squeezed_buckets, metadata, nthreads);
-            }
+            clock.stop();
+            clock.start();
+            if (options.dpu_binary != "") cuckoo_hashing_pim(squeezed_buckets, metadata, max_bucket_size, ndpus);
+            else cuckoo_hashing_cpu(squeezed_buckets, metadata, nthreads);
+            clock.stop();
         }
+        clock.start();
         build_bucket_type_index(std::move(buckets), std::move(metadata), temporary_directory);
+        clock.stop();
     }
     // re-scan the input to find holes in the phf.
     // theoretically, this should be done by each DPU independently
@@ -213,6 +199,7 @@ mphf::mphf(
     // Since we are interested in only comparing CPU vs DPU performance
     // of the SAME implementation this is not a problem.
     {
+        clock.start();
         if (options.verbose > 0) std::cerr << "[MPHF] Remap values outside codomain to fill holes..."; 
         std::vector<std::size_t> outside_codomain;
         std::vector<std::size_t> holes;
@@ -259,7 +246,9 @@ mphf::mphf(
             std::cerr << "\tEF remapping size from theory = " << (ef_size_theory * ef_sequence.size()) / 8 << " Bytes\n";
         }
         if (options.verbose > 0) std::cerr << "DONE\n";
+        clock.stop();
     }
+    build_times = clock.data();
 }
 
 template <typename KeyType> 
@@ -448,4 +437,38 @@ class metadata_iterator
 };
 
 std::array<std::size_t, 3> count_hashes_by_type(buckets_t const& buckets, buckets_md_t const& metadata);
+
+------------------------------------------------------------------------------------------------------------
+
+            if (options.dpu_binary != "") {
+                auto metadata_cpu = metadata;
+                std::cerr << "PIM: --------------------------------------------\n";
+                cuckoo_hashing_pim(squeezed_buckets, metadata, max_bucket_size, ndpus);
+                // std::cerr << "CPU: --------------------------------------------\n";
+                cuckoo_hashing_cpu(squeezed_buckets, metadata_cpu, nthreads);
+                assert(metadata.size() == metadata_cpu.size());
+                std::size_t diff_assignment_count = 0;
+                std::size_t diff_seed_count = 0;
+                for (std::size_t i = 0; i < metadata.size(); ++i) {
+                    // std::cerr << "bucket " << i << ":\n";
+                    for (std::size_t j = 0; j < metadata.at(i).bucket_size; ++j) {
+                        // std::cerr << 
+                        //     (std::size_t)metadata.at(i).assignments[j] << 
+                        //     " =?= " << 
+                        //     (std::size_t)metadata_cpu.at(i).assignments[j];
+                        if (metadata.at(i).assignments[j] != metadata_cpu.at(i).assignments[j]) {
+                            // std:: cerr << " --";
+                            ++diff_assignment_count;
+                        }
+                        // std::cerr << "\n";
+                    }
+                    if (metadata.at(i).seed != metadata_cpu.at(i).seed) ++diff_seed_count;
+                }
+                // std::cerr << "different assignments: " << diff_assignment_count << "\n";
+                // std::cerr << "different seeds: " << diff_seed_count << "\n";
+                assert(diff_assignment_count == 0);
+                assert(diff_seed_count == 0);
+            } else { 
+                cuckoo_hashing_cpu(squeezed_buckets, metadata, nthreads);
+            }
 */

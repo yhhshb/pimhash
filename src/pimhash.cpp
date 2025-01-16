@@ -23,7 +23,7 @@ extern "C" {
 namespace pimhash {
 
 void 
-mphf::space_breakdown(std::ostream& os) const
+mphf::space_breakdown(std::ostream& os) const noexcept
 {
     logging_tools::libra scale;
     scale.visit(nbuckets);
@@ -61,6 +61,23 @@ mphf::space_breakdown(std::ostream& os) const
     os << "size of PHF: " << static_cast<double>(8 * sum_bytes) / options.number_of_keys << " bits/key\n";
     sum_bytes += remap_size;
     os << "size of MPHF: " << static_cast<double>(8 * sum_bytes) / options.number_of_keys << " bits/key\n";
+}
+
+void 
+mphf::time_breakdown(std::ostream& os) const noexcept
+{
+    // std::size_t bucketing_time, squeeze_time, cuckoo_time, indexing_time, filling_holes_time;
+    if (build_times.size() == 5) {
+        os << "bucketing keys took " << build_times.at(0) << " us\n";
+        os << "converting 64 bit hashes to 32 bit took " << build_times.at(1) << " us\n";
+        os << "building cuckoo tables took " << build_times.at(2) << " us\n";
+        os << "indexing key placements took " << build_times.at(3) << " us\n";
+        os << "Conversion from a PHF to a MPHF took " << build_times.at(4) << " us\n";
+    } else if (build_times.size() == 1) {
+        os << "loading from memory took " << build_times.at(0) << " us\n";
+    } else {
+        os << "0 seconds\n";
+    }
 }
 
 cuckoo_opt_t 
@@ -173,7 +190,7 @@ mphf::cuckoo_hashing_pim(
     std::size_t required_dpus = number_of_dpus;
     for (std::size_t i = 0; i < nchunks; ++i) {
         if (nchunks == 1 || i == nchunks - 1) required_dpus = metadata.size() - j;
-        DPU_ASSERT(dpu_alloc(required_dpus, "backend=simulator", &dpu_set)); // "backend=simulator" instead of NULL for explicit simulator use
+        DPU_ASSERT(dpu_alloc(required_dpus, NULL, &dpu_set)); // "backend=simulator" instead of NULL for explicit simulator use
         DPU_ASSERT(dpu_load(dpu_set, options.dpu_binary.c_str(), NULL));
         DPU_ASSERT(dpu_get_nr_dpus(dpu_set, &ndpus));
         if (ndpus != required_dpus) throw std::runtime_error("Unable to allocate the required number of DPUs");
@@ -414,6 +431,8 @@ mphf
 load(std::string const& path) // BuRR does not support visit
 {
     mphf hf;
+    logging_tools::micro_timer clock;
+    clock.start();
     std::ifstream is(path, std::ios::binary);
     io::loader loader(is);
 
@@ -426,6 +445,8 @@ load(std::string const& path) // BuRR does not support visit
     hf.rs1.load(is);
     hf.rs2.load(is);
     hf.rs3.load(is);
+    hf.build_times.clear();
+    hf.build_times.push_back(clock.stop(false));
     return hf;
 }
 
