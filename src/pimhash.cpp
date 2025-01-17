@@ -67,12 +67,13 @@ void
 mphf::time_breakdown(std::ostream& os) const noexcept
 {
     // std::size_t bucketing_time, squeeze_time, cuckoo_time, indexing_time, filling_holes_time;
-    if (build_times.size() == 5) {
+    if (build_times.size() == 6) {
         os << "bucketing keys took " << build_times.at(0) << " us\n";
         os << "converting 64 bit hashes to 32 bit took " << build_times.at(1) << " us\n";
-        os << "building cuckoo tables took " << build_times.at(2) << " us\n";
-        os << "indexing key placements took " << build_times.at(3) << " us\n";
-        os << "Conversion from a PHF to a MPHF took " << build_times.at(4) << " us\n";
+        os << "building cuckoo tables by CPU took " << build_times.at(2) << " us\n";
+        os << "building cuckoo tables by DPU took " << build_times.at(3) << " us\n";
+        os << "indexing key placements took " << build_times.at(4) << " us\n";
+        os << "Conversion from a PHF to a MPHF took " << build_times.at(5) << " us\n";
     } else if (build_times.size() == 1) {
         os << "loading from memory took " << build_times.at(0) << " us\n";
     } else {

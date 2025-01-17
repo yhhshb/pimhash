@@ -165,7 +165,7 @@ mphf::mphf(
 {
     if (options.p1 + options.p2 > 1) throw std::logic_error("The sum of the class probabilities is > 1");
     if (options.load_factor > 1) throw std::logic_error("Load factor must be <= 1\n");
-    logging_tools::micro_timer clock(5);
+    logging_tools::micro_timer clock(6);
 
     nbuckets = options.number_of_keys / options.bucket_size + ((options.number_of_keys % options.bucket_size) ? 1 : 0);
     {
@@ -183,9 +183,13 @@ mphf::mphf(
             clock.start();
             auto squeezed_buckets = squeeze_buckets(buckets, metadata, nthreads);
             clock.stop();
+            // if (options.dpu_binary != "") cuckoo_hashing_pim(squeezed_buckets, metadata, max_bucket_size, ndpus);
+            // else cuckoo_hashing_cpu(squeezed_buckets, metadata, nthreads);
             clock.start();
-            if (options.dpu_binary != "") cuckoo_hashing_pim(squeezed_buckets, metadata, max_bucket_size, ndpus);
-            else cuckoo_hashing_cpu(squeezed_buckets, metadata, nthreads);
+            cuckoo_hashing_cpu(squeezed_buckets, metadata, nthreads);
+            clock.stop();
+            clock.start();
+            cuckoo_hashing_pim(squeezed_buckets, metadata, max_bucket_size, ndpus);
             clock.stop();
         }
         clock.start();

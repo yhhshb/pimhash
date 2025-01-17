@@ -32,7 +32,7 @@ int build_main(const argparse::ArgumentParser& parser)
 
     pimhash::mphf hf(opts, counting_iterator<std::size_t>(0), counting_iterator(opts.number_of_keys), threads, dpus, max_memory, temporary_directory);
     if (opts.verbose > 2) std::cerr << "MPHF created\n";
-    hf.time_breakdown(std::cerr);
+    hf.time_breakdown(std::cout);
 
     if (output_filename != "") {
         hf.save(output_filename);
@@ -59,7 +59,7 @@ int build_main(const argparse::ArgumentParser& parser)
         if (set_bit_count != population.size()) throw std::runtime_error("FAIL");
         std::cerr << "OK\n";
     }
-    hf.space_breakdown(std::cerr);
+    hf.space_breakdown(std::cout);
     return 0;
 }
 
@@ -69,7 +69,8 @@ argparse::ArgumentParser get_parser_build()
     parser.add_description("Build a MPHF");
     parser.add_argument("-e", "--executable")
         .help("DPU executable to load for cuckoo_construction")
-        .default_value(std::string(""));
+        // .default_value(std::string(""));
+        .required();
     parser.add_argument("-o", "--output-filename")
         .help("output MPHF")
         .default_value("");
