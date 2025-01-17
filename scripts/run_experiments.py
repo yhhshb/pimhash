@@ -50,5 +50,5 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     run_pimhash(args.tmp_dir, 64, 2556, 64000, 12780000, 0.97, 0.45, 0.31, args.outdir)
-    run_pimhash(args.tmp_dir, 64, 2556, 64000, 12780000, 0.97, 0.45, 0.31, args.outdir)
-    run_pimhash(args.tmp_dir, 64, 2556, 64000, 12780000, 0.97, 0.45, 0.31, args.outdir)
+    run_pimhash(args.tmp_dir, 64, 2556, 64000, 12780000, 0.98, 0.6, 0.3, args.outdir)
+    run_pimhash(args.tmp_dir, 64, 2556, 64000, 12780000, 0.99, 0.7, 0.2, args.outdir)
