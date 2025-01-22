@@ -22,7 +22,8 @@ def run_pimhash(
     load_factor: float, 
     p1: float, 
     p2: float,
-    output_folder: str
+    output_folder: str,
+    verbosity_level: int
     ):
     command = []
     command += [pimhash_exe, "build"]
@@ -32,6 +33,8 @@ def run_pimhash(
     command += ["-m", str(max_ram)]
     command += ["-d", tmp_dir]
     command += ["-n", str(nkeys)]
+    command += ["-V", str(verbosity_level)]
+    print(command)
     out = subprocess.run(command, capture_output=True, text=True)
     if out.returncode != 0: sys.stderr.write(out.stderr)
 
@@ -47,8 +50,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("-d", "--tmp-dir", help="temporary directory", type=str, required=True)
     parser.add_argument("-o", "--outdir", help="output directory where to store results", type=str, required=True)
+    parser.add_argument("-v", "--verbosity", help="verbosity level", type=int, default=0)
     args = parser.parse_args()
 
-    run_pimhash(args.tmp_dir, 64, 2556, 64000, 12780000, 0.97, 0.45, 0.31, args.outdir)
-    run_pimhash(args.tmp_dir, 64, 2556, 64000, 12780000, 0.98, 0.6, 0.3, args.outdir)
-    run_pimhash(args.tmp_dir, 64, 2556, 64000, 12780000, 0.99, 0.7, 0.2, args.outdir)
+    run_pimhash(args.tmp_dir, 64, 2556, 64000, 12780000, 0.97, 0.45, 0.31, args.outdir, args.verbosity)
+    run_pimhash(args.tmp_dir, 64, 2556, 64000, 12780000, 0.98, 0.6, 0.3, args.outdir, args.verbosity)
+    run_pimhash(args.tmp_dir, 64, 2556, 64000, 12780000, 0.99, 0.7, 0.2, args.outdir, args.verbosity)

@@ -15,7 +15,7 @@ int build_main(const argparse::ArgumentParser& parser)
     mphf::options_t opts;
     opts.dpu_binary = parser.get<std::string>("--executable");
     opts.number_of_keys = parser.get<std::size_t>("-n");
-    opts.bucket_size = parser.get<bucket_size_t>("--bucket-size");
+    opts.bucket_size = 5000; // opts.bucket_size = parser.get<bucket_size_t>("--bucket-size");
     opts.seed = parser.get<uint64_t>("--seed");
     opts.load_factor = parser.get<double>("--load-factor");
     opts.p1 = parser.get<double>("--p1");
@@ -90,10 +90,10 @@ argparse::ArgumentParser get_parser_build()
         .help("second threshold")
         .scan<'f', double>()
         .default_value(double(0.25));
-    parser.add_argument("-b", "--bucket-size")
-        .help("expected bucket size")
-        .scan<'u', bucket_size_t>()
-        .default_value(bucket_size_t(5000));
+    // parser.add_argument("-b", "--bucket-size")
+    //     .help("expected bucket size")
+    //     .scan<'u', bucket_size_t>()
+    //     .default_value(bucket_size_t(5000));
     parser.add_argument("-s", "--seed")
         .help("random seed")
         .scan<'i', uint64_t>()

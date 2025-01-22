@@ -22,6 +22,24 @@ extern "C" {
 
 namespace pimhash {
 
+std::ostream& 
+operator<<(std::ostream& ostrm, mphf::options_t const& hf)
+{
+    ostrm << "DPU binary: " << hf.dpu_binary << "\n";
+    ostrm << "number of keys: " << hf.number_of_keys << "\n";
+    ostrm << "seed: " << hf.seed << "\n";
+    ostrm << "bucket size: " << hf.bucket_size << "\n";
+    ostrm << "load factor: " << hf.load_factor << "\n";
+    ostrm << "p1: " << hf.p1 << "\n";
+    ostrm << "p2: " << hf.p2 << "\n";
+    ostrm << "backend: ";
+    if (hf.pim) ostrm << "PIM";
+    else ostrm << "CPU";
+    ostrm << "\n";
+    ostrm << "verbosity level: " << std::size_t(hf.verbose) << "\n";
+    return ostrm;
+}
+
 void 
 mphf::space_breakdown(std::ostream& os) const noexcept
 {

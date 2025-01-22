@@ -64,6 +64,7 @@ class mphf
                 template <class Visitor>
                 void visit(Visitor& visitor);
 
+                friend std::ostream& operator<<(std::ostream& ostrm, options_t const& opts);
                 friend bool operator==(options_t const& a, options_t const& b) {
                     return 
                         a.number_of_keys == b.number_of_keys and
@@ -163,6 +164,10 @@ mphf::mphf(
     std::string const& temporary_directory
 ) : options(opts), nbuckets(0), sizes(start, 0, 0), squeeze_seeds(start, 0, 0), remap_free(start, 0, 0)
 {
+    if (options.verbose > 0) {
+        std::cerr << "[MPHF] Building with parameters:\n";
+        std::cerr << options;
+    }
     if (options.p1 + options.p2 > 1) throw std::logic_error("The sum of the class probabilities is > 1");
     if (options.load_factor > 1) throw std::logic_error("Load factor must be <= 1\n");
     logging_tools::micro_timer clock(6);
